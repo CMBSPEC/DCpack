@@ -1,0 +1,130 @@
+#include <iostream>
+#include <getopt.h>
+#include <vector>
+#include <cmath>
+#include <sstream>
+#include <time.h>
+#include <fstream>
+#include <string.h>
+
+#include "setupfunctions.h"
+
+//---------------------------------------------------------------------------------------
+
+bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern)
+{
+//if we are reading the parameters from file, we do it now
+    if(is_parsefile)
+    {
+//Open the input file
+        if_runpars.open(f_name.c_str());
+        if (!if_runpars.is_open())
+        {
+            printerror("unable to open input file");
+            return true;
+        }
+    
+//Read the input file and initialize runpar variables
+        if (parserplaceholder(if_runpars))
+        {
+//            printerror("unable to open input file");
+            return true;
+        }
+    }
+    else if(vrb>1) std::cout << "No input file. The parameters will be set to the defaul values\n";
+    
+//Create output file.
+//Its name is the same as the input file prepended by OUTPUT_.
+    of_sstr << "output/OUTPUT_" << f_name;
+
+//If a file with the same name already exists the program stops. 
+    std::ifstream f(of_sstr.str().c_str());
+    if(f.good())
+    {
+        printerror("an output file with the same name already exist (you are welcome ;))");
+        return true;
+    }
+
+//Open the ofile
+    of_1phKern.open(of_sstr.str().c_str());
+    if (!of_1phKern.is_open())
+    {
+        printerror("unable to open output file");
+        return true;
+    }
+    
+    return false;
+}
+//---------------------------------------------------------------------------------------
+
+bool runparams::parserplaceholder(std::ifstream & if_runpars)
+{
+    std::string fuffa;
+    for(int i=0; i<2; i++){ //get rid of the first two line of description
+        getline(if_runpars,fuffa);
+    }
+    
+    if_runpars >> fuffa;
+//    if(fuffa!= "epsilon") goto hasfailed;
+//    if_runpars >> eps;
+    if(fuffa!= "beta") goto hasfailed;
+    if_runpars >> beta;
+    
+    if_runpars >> fuffa;
+    if(fuffa!= "omega0") goto hasfailed;
+    if_runpars >> Om0;
+    
+    if_runpars >> fuffa;
+    if(fuffa!= "w2") goto hasfailed;
+    if_runpars >> w2;
+    
+    if_runpars >> fuffa;
+    if(fuffa!= "wmin") goto hasfailed;
+    if_runpars >> wmin;
+    
+    //I calculate derived quantities
+    eps= 1./sqrt(1-beta*beta);
+        
+    if(vrb>1)
+    {
+        std::cout << "The parameters will be read from file\n";
+        std::cout << " -eps has been set to "    << eps  << std::endl;
+        std::cout << " -beta has been set to "   << beta << std::endl;
+        std::cout << " -omega0 has been set to " << Om0 << std::endl;
+        std::cout << " -w2 has been set to "     << w2   << std::endl;
+        std::cout << " -wmin has been set to "   << wmin << std::endl;
+    }
+    
+    return false;
+    
+    hasfailed:
+    if(dbg>1) std::cout << "fuffa =" << fuffa << "XXX" << std::endl;
+    printerror("The input file has the wrong structure");
+    return true;
+}
+//---------------------------------------------------------------------------------------
+
+void printerror(std::string errmsg)
+{
+    std::cerr << "ERROR: " << errmsg << std::endl;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
