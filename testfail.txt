@@ -1,0 +1,6 @@
+This is an example input file for DCcalc.
+The code doesn't have a parser so the parameters have to appear exactly as in the following list.
+beta    0.9
+omega0 1.5
+w2  0.9
+wmin    1.e-2

@@ -32,10 +32,33 @@ bool DCintegrand::finddomain()
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_integrand()
 {
-    set_X();
-    set_G();
-    set_Omegas();
-    set_Jacobian();
+    set_alphas();
+    if(set_w1())
+    {
+        printerror("set_w1 failed");
+        return true;
+    }
+    set_auxiliaryvariables();
+    if(set_X())
+    {
+        printerror("set_X failed");
+        return true;
+    }
+    if(set_G())
+    {
+        printerror("set_G failed");
+        return true;
+    }
+    if(set_Omegas())
+    {
+        printerror("set_Omegas failed");
+        return true;
+    }
+    if(set_Jacobian())
+    {
+        printerror("set_Jacobian failed");
+        return true;
+    }
     
 //the integral is already multiplied by 2pi to take into account the trivial 
 //phi2 integration.

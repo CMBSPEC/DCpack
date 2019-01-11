@@ -59,7 +59,7 @@ int main(int argc, char *argv[])
     
     if(rp.preparefiles(if_runpars, of_1phKern))
     {
-        std::cout << "ERROR occurred in rp.preparefiles\n";
+        std::cerr << "ERROR occurred in rp.preparefiles\n";
         return 1;
     }
 
@@ -85,7 +85,13 @@ int main(int argc, char *argv[])
     start_time=time(0);
 
 //... very important calculations ...
-    pippo();
+    DCintegrand dcint(&rp.dcpar);
+    if(dcint.set_integrand())
+    {
+        std::cerr << "ERROR occurred in dcint.set_integrand\n";
+        return 1;
+    }
+    std::cout << dcint.get_integrand() << std::endl;
 
     if(vrb>0)
     {
