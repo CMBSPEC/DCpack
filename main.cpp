@@ -73,11 +73,11 @@ int main(int argc, char *argv[])
         << (((time(0)-start_time)%3600)%60 ) << "s.\n";
         
         std::cout << "The run parameters are\n";
-        std::cout << "  eps  = " << rp.eps  << std::endl;
-        std::cout << "  beta = " << rp.beta << std::endl;
-        std::cout << "  Om0  = " << rp.Om0  << std::endl;
-        std::cout << "  w2   = " << rp.w2   << std::endl;
-        std::cout << "  wmin = " << rp.wmin << std::endl;
+        std::cout << "  eps  = " << rp.dcpar.eps  << std::endl;
+        std::cout << "  beta = " << rp.dcpar.beta << std::endl;
+        std::cout << "  Om0  = " << rp.dcpar.Om0  << std::endl;
+        std::cout << "  w2   = " << rp.dcpar.w2   << std::endl;
+        std::cout << "  wmin = " << rp.dcpar.wmin << std::endl;
         
         std::cout << "\n=================================================\n";
         std::cout << "Now computing the integrals\n";
@@ -100,7 +100,7 @@ int main(int argc, char *argv[])
     
 //... very important output ...
 
-    std::cout << rp.is_parsefile << rp.eps << std::endl;
+    std::cout << rp.is_parsefile << rp.dcpar.eps << std::endl;
     
     of_1phKern << "pippo";
     

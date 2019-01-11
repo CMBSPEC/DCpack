@@ -66,33 +66,33 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     
     if_runpars >> fuffa;
 //    if(fuffa!= "epsilon") goto hasfailed;
-//    if_runpars >> eps;
+//    if_runpars >> dcpar.eps;
     if(fuffa!= "beta") goto hasfailed;
-    if_runpars >> beta;
+    if_runpars >> dcpar.beta;
     
     if_runpars >> fuffa;
     if(fuffa!= "omega0") goto hasfailed;
-    if_runpars >> Om0;
+    if_runpars >> dcpar.Om0;
     
     if_runpars >> fuffa;
     if(fuffa!= "w2") goto hasfailed;
-    if_runpars >> w2;
+    if_runpars >> dcpar.w2;
     
     if_runpars >> fuffa;
     if(fuffa!= "wmin") goto hasfailed;
-    if_runpars >> wmin;
+    if_runpars >> dcpar.wmin;
     
     //I calculate derived quantities
-    eps= 1./sqrt(1-beta*beta);
+    dcpar.eps= 1./sqrt(1-dcpar.beta*dcpar.beta);
         
     if(vrb>1)
     {
         std::cout << "The parameters will be read from file\n";
-        std::cout << " -eps has been set to "    << eps  << std::endl;
-        std::cout << " -beta has been set to "   << beta << std::endl;
-        std::cout << " -omega0 has been set to " << Om0 << std::endl;
-        std::cout << " -w2 has been set to "     << w2   << std::endl;
-        std::cout << " -wmin has been set to "   << wmin << std::endl;
+        std::cout << " -eps has been set to "    << dcpar.eps  << std::endl;
+        std::cout << " -beta has been set to "   << dcpar.beta << std::endl;
+        std::cout << " -omega0 has been set to " << dcpar.Om0 << std::endl;
+        std::cout << " -w2 has been set to "     << dcpar.w2   << std::endl;
+        std::cout << " -wmin has been set to "   << dcpar.wmin << std::endl;
     }
     
     return false;
