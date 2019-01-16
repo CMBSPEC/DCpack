@@ -13,11 +13,19 @@ void pippo();
 //                const int *ncomp, cubareal ff[],
 //                void *userdata);
 
+struct constellation
+{
+    double phie, phi1;
+    double mu_e0 = 0.;
+    double mu_01 = -0.9;
+    double mu_02 = -0.9;
+};
+
 class DCintegrand
 {
   public:
     DCintegrand(void *userdata);
-    bool finddomain();
+    bool set_constellation(const double xx[]);
     bool set_integrand();
     //the integrand takes already into account the 2pi factor 
     //from the trivial phi2 integration, and the jacobian.
@@ -25,10 +33,7 @@ class DCintegrand
 
   private:
     DCparams dcp;
-    double phie, phi1;
-    double mu_e0 = 0.;
-    double mu_01 = -0.9;
-    double mu_02 = -0.9;
+    constellation cst;
     
     double integrand, Jacobian;
     double Normalization; //Normalize the DC emissivity by the Lightmann limit emissivity
@@ -49,9 +54,16 @@ class DCintegrand
     double w1;
     bool set_w1();
     
+    double mu_e0_min;
+    double mu_e0_max;
+    double mu_01_min;
+    double mu_01_max;
+    double mu_02_min;
+    double mu_02_max;
+    
 };
 
-
+bool DCintegrator(DCparams, double *);
 
 
 

@@ -11,6 +11,8 @@ struct DCparams
     double Om0  = 0.1;
     double w2   = 0.8;
     double wmin = 1.e-3;
+    
+    std::string intdom;
 };
 
 class runparams

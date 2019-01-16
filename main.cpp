@@ -84,14 +84,15 @@ int main(int argc, char *argv[])
     }
     start_time=time(0);
 
-//... very important calculations ...
-    DCintegrand dcint(&rp.dcpar);
-    if(dcint.set_integrand())
+//To keep main tidy the function DCintegrator deals with all preliminary calculations
+//and calls CUBA.
+//The output is saved in the variable H_w2
+    double H_w2;
+    if(DCintegrator(rp.dcpar, &H_w2))
     {
-        std::cerr << "ERROR occurred in dcint.set_integrand\n";
+        std::cerr << "ERROR occurred in DCintegrator\n";
         return 1;
     }
-    std::cout << dcint.get_integrand() << std::endl;
 
     if(vrb>0)
     {
