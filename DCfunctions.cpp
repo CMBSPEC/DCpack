@@ -90,6 +90,7 @@ bool DCintegrand::set_constellation(const double xx[])
                              - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * gamma
                             );
         
+//if c==0. then a + b mu > 0 
         if(c==0. && b>0)
         {
             mu_02_min = -a/b;
@@ -98,13 +99,108 @@ bool DCintegrand::set_constellation(const double xx[])
         {
             mu_02_max = -a/b;        
         }
+//else (g(x)= a + b mu) > (f(x) = sqrt(1+mu^2))
         else if(c>0)
         {
-        
+//I start imposing that g(x)>0;
+            if(b>0) mu_02_min = std::max(-1., -a/b);
+            if(b<0) mu_02_max = std::min( 1., -a/b);
+            else
+            {
+                if(a>=0.)
+                {
+                    mu_02_min = -1.;
+                    mu_02_max = 1.;
+                }
+                else //no valid points
+                {
+                    mu_02_min = mu_02_max = 0.;
+                    return false;
+                }
+            }
+//if Discriminant <= 0 this is the only condition.
+            double Disc2 = c*c*(b*b + c*c - a*a);
+            if(Disc2 > 0.)
+            {
+//Since the discriminant is positive I can calculate the two solutions            
+                double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
+                double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+                if(mu_p < mu_m)
+                {
+                    printerror("mu_p < mu_m. Something is wrong");
+                    return true;
+                }
+
+//Now I check if these boundaries are relevant
+//if mu_p is less or equal then mu_02_min there are no extra conditions
+//therefore I start from mu_02_min < mu_p < mu_02_max
+                if(mu_02_min < mu_p && mu_p < mu_02_max)
+                {
+                    if(mu_m < mu_02_min)
+                    {
+//the intersection is the outer right leg of the parabola
+                        mu_02_min = mu_p;
+                    }
+                    else
+                    {
+//This is a special case, in which the mu_02 domain is split in two parts.
+//We consider only the outermost points as boundaries, and remove the inner ones
+//using a Heaviside theta.
+//To prevents unexpected instance of negative energies we raise a flag to signal
+//that the use of the Heaviside theta is expected and only in this case
+// it should not rise an error
+                        is_negw1expected = true;
+                    }
+                }
+                else if(mu_02_max <= mu_p)
+                {
+                    if(mu_m < mu_02_max)
+                    {
+//the intersection is the outer left leg of the parabola
+                        mu_02_max = mu_m;
+                    }
+//if mu_m is greater or equal then mu_02_max there are no extra conditions
+                }
+                else
+                {
+                    printerror("the code ended up in a condition that I didn't anticipate");
+                    return true;
+                }
+            }//if Disc > 0.
         }
         else if(c<0)
         {
-        
+            if(b>0.) mu_02_min = std::max(-a/b,-1.);
+            if(b<0.) mu_02_max = std::min(-a/b, 1.);
+//if Discriminant <= 0 this is the only condition.
+//else I might have to enlarge the domain.
+            double Disc2 = c*c*(b*b + c*c - a*a);
+            if(Disc2 > 0.)
+            {
+                double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
+                double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+                
+                if(mu_m < mu_02_min)
+                {
+                    if(mu_p < mu_02_min)
+                    {
+//there are 2 separate subdomains, see above.
+                        is_negw1expected = true;
+                    }
+                    
+                    mu_02_min = std::max(-1., mu_m);
+                }
+                if(mu_p > mu_02_max)
+                {
+                    if(mu_m > mu_02_max)
+                    {
+//there are 2 separate subdomains, see above.
+                        is_negw1expected = true;
+                    }
+                    
+                    mu_02_max = std::min(1., mu_p);
+                }
+            }//if Disc > 0.
         }
         else
         {
@@ -128,7 +224,13 @@ bool DCintegrand::set_constellation(const double xx[])
 
         double b = dcp.w2 * cst.mu_01 * dcp.Om0;
                    
-        double c = -dcp.w2 * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1 - cst.phi2);
+        double c = -dcp.w2 * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1 - cst.phie);
+
+//[TODO]:implement properly the bkw region
+
+        printerror("bkw region not supported yet");
+        return true;
+
 
     }
     else
@@ -137,11 +239,7 @@ bool DCintegrand::set_constellation(const double xx[])
         return true;
     }
 
-    mu_02_min = std::max(-1., mu_02_min);
-    mu_02_max = std::min( 1., mu_02_max);
-
     cst.mu_02 = (mu_02_max + mu_02_min) * xx[4] + mu_02_min;
-
     
     return false;
 }
@@ -154,6 +252,12 @@ bool DCintegrand::set_integrand()
     {
         printerror("set_w1 failed");
         return true;
+    }
+//if the heaviside theta is set to false we can just save 0. and avoid useless
+//computations.
+    if(theta_H)
+    {
+        integrand = 0.;
     }
     set_auxiliaryvariables();
     if(set_X())
@@ -255,16 +359,20 @@ bool DCintegrand::set_Jacobian()
     double j_phi1 = 2.*M_PI;
     double j_phi2 = 2.*M_PI;
     
-//  TODO: implement proper jacobian based on the boundaries
-    double j_mu_e0 = 1.;
-    double j_mu_01 = 1.;
-    double j_mu_02 = 1.;
+    double j_mu_e0 = mu_e0_max - mu_e0_min;
+    double j_mu_01 = mu_01_max - mu_01_min;
+    double j_mu_02 = mu_02_max + mu_02_min;
     
     Jacobian = fabs(j_phi1 * j_phi2 * j_mu_e0 * j_mu_01 * j_mu_02);
     
     if(Jacobian!=Jacobian)
     {
         printerror("Jacobian is NaN");
+        return true;
+    }
+    else if(Jacobian<0.)
+    {
+        printerror("Jacobian is negative. Detected error in the calculated boundaries.");
         return true;
     }
     
@@ -316,9 +424,20 @@ bool DCintegrand::set_w1()
     }
     else if(w1 < 0.)
     {
-        printerror("w1 is negative");
-        return true;
+        if(is_negw1expected)
+        {
+            theta_H = false;
+            if(dbg > 2)
+            std::cout << "a negative w1 encountered while it was expected.\n"
+                      << "theta_H set to false\n\n";
+        }
+        else
+        {    
+            printerror("w1 is negative");
+            return true;
+        }
     }
+    else theta_H = true;
     
     return false;
 }
@@ -375,6 +494,13 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
 
     //mock calculations performed inside cuba
         DCintegrand dcint(&dcpar);
+        double xx[5] = {0.3,0.3,0.3,0.3,0.3};
+        if(dcint.set_constellation(xx))
+        {
+            std::cerr << "ERROR occurred in dcint.set_integrand\n";
+            return true;
+        }
+                
         if(dcint.set_integrand())
         {
             std::cerr << "ERROR occurred in dcint.set_integrand\n";
@@ -397,8 +523,10 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
     double checkcorner = 1. - dcpar.beta 
                          - 2. * dcpar.w2 * dcpar.Om0 * sqrt(1. - dcpar.beta * dcpar.beta);
                          
-//if the backward region exists, the (mu_e0 = 1, mu_01 = 1, mu_02 = -1) corner is definitely inside.
-//therefore I check if the defining condition is met there.
+//if the backward region exists, the (mu_e0 = 1, mu_01 = 1, mu_02 = -1) corner 
+//is definitely inside. 
+//Therefore I check if the defining condition,
+//i.e., the denominator < 0 is met there.
     if(checkcorner < 0.)
     {
         dcpar.intdom = "bkw";

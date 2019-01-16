@@ -61,6 +61,10 @@ class DCintegrand
     double mu_02_min;
     double mu_02_max;
     
+    bool is_negw1expected = false;
+    
+    bool theta_H = false;
+    
 };
 
 bool DCintegrator(DCparams, double *);
