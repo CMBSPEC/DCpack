@@ -221,40 +221,26 @@ bool DCintegrand::set_constellation(const double xx[])
                 double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
                 double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
                 
-                if(mu_p <= -1.)
+                if(mu_m < mu_02_min || mu_02_max < -1.)
                 {
-                    mu_02_min = -1.;
-                }
-                else if(mu_m <= -1.)
-                {
-                    mu_02_min = std::min(mu_02_min, mu_p);
-                }
-                else if(mu_m > -1.)
-                {
-                    if(mu_m < mu_02_min)
+                    if(-1. <= mu_p && mu_p < mu_02_min)
                     {
 //there are 2 separate subdomains, see above.
                         is_negw1expected = true;
                     }
-                    mu_02_min = -1.;
+
+                    mu_02_min = std::max(-1., mu_m);
                 }
                 
-                if(mu_m > 1.)
+                if(mu_02_max < mu_p || mu_02_min > 1.)
                 {
-                    mu_02_max = 1.; 
-                }
-                else if(mu_p >= 1.)
-                {
-                    mu_02_max = std::max(mu_02_max, mu_m);
-                }
-                else if(mu_p < 1.)
-                {
-                    if(mu_p > mu_02_max)
+                    if(mu_02_max < mu_m && mu_m <= 1.)
                     {
 //there are 2 separate subdomains, see above.
                         is_negw1expected = true;
                     }
-                    mu_02_max = 1.;
+                    
+                    mu_02_max = std::min(-1.,mu_p);
                 }
             }//if Disc > 0.
         }
@@ -310,12 +296,12 @@ bool DCintegrand::set_constellation(const double xx[])
             mu_02_max = 1.;     
         }
 //else (g(x)= a + b mu) > (f(x) = sqrt(1+mu^2))
-        else if(c<0)
+        else if(c>0)
         {
         
             if(dbg>3)
             {
-                std::cerr << "    inside c<0 condition\n";
+                std::cerr << "    inside c>0 condition\n";
             }
 //I start imposing that g(x)>0;
             if(b<0) mu_02_min = std::max(-1., -a/b);
@@ -363,71 +349,57 @@ bool DCintegrand::set_constellation(const double xx[])
                 }
 
 //Now I check if these boundaries are relevant
-//if mu_p is less or equal than mu_02_min or if mu_m is bigger than mu_02_max
-//there are no valid points to accept
-                if(mu_p < mu_02_min || mu_02_max < mu_m)
+//if mu_p is less or equal then mu_02_min there are no extra conditions
+//therefore I start from mu_02_min < mu_p < mu_02_max
+                if(mu_02_min < mu_p && mu_p < mu_02_max)
                 {
-                    mu_02_min = mu_02_max = 16.;
-                    //they are set to a strange number for debugging purposes
-                    
-                    if(vrb>3)
+                    if(mu_m < mu_02_min)
                     {
-                        std::cout << "Boundaries and constellation have been determined\n";
-                        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                                  << "mu_e0_max= " << mu_e0_max << ",\t"
-                                  << "mu_e0= "     << cst.mu_e0 << std::endl;
-                        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                                  << "mu_01_max= " << mu_01_max << ",\t"
-                                  << "mu_01= "     << cst.mu_01 << std::endl;
-                        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                                  << "mu_02_max= " << mu_02_max << ",\t"
-                                  << "mu_02= "     << cst.mu_02 << std::endl;
+//the intersection is the outer right leg of the parabola
+                        mu_02_min = mu_p;
                     }
-                    
-                    return false;
+                    else
+                    {
+//This is a special case, in which the mu_02 domain is split in two parts.
+//We consider only the outermost points as boundaries, and remove the inner ones
+//using a Heaviside theta.
+//To prevents unexpected instance of negative energies we raise a flag to signal
+//that the use of the Heaviside theta is expected and only in this case
+// it should not rise an error
+                        is_negw1expected = true;
+                    }
+                }
+                else if(mu_02_max <= mu_p)
+                {
+                    if(mu_m < mu_02_max)
+                    {
+//the intersection is the outer left leg of the parabola
+                        mu_02_max = mu_m;
+                    }
+//if mu_m is greater or equal then mu_02_max there are no extra conditions
                 }
                 else
                 {
-                    if(dbg>3)
-                    {
-                        std::cout << mu_m << " " << mu_02_min << "\n";
-                        std::cout << mu_p << " " << mu_02_max << "\n";
-                    }
-                    
-                    mu_02_min = std::max(mu_m, mu_02_min);
-                    mu_02_max = std::min(mu_p, mu_02_max);
+                    printerror("the code ended up in a condition that I didn't anticipate");
+                    return true;
                 }
+
             }//if Disc > 0.
-            else
-            {
-                mu_02_min = mu_02_max = 16.;
-                //they are set to a strange number for debugging purposes
-                
-                if(vrb>3)
-                {
-                    std::cout << "Boundaries and constellation have been determined\n";
-                    std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                              << "mu_e0_max= " << mu_e0_max << ",\t"
-                              << "mu_e0= "     << cst.mu_e0 << std::endl;
-                    std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                              << "mu_01_max= " << mu_01_max << ",\t"
-                              << "mu_01= "     << cst.mu_01 << std::endl;
-                    std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                              << "mu_02_max= " << mu_02_max << ",\t"
-                              << "mu_02= "     << cst.mu_02 << std::endl;
-                }
-                
-                return false;
-            }//if Disc <= 0.
         }
-        else if(c>0)
+        else if(c<0)
         {
             if(dbg>3)
             {
-                std::cerr << "    inside c>0 condition\n";
+                std::cerr << "    inside c<0 condition\n";
             }
             if(b>0.) mu_02_max = std::min(-a/b, 1.);
             if(b<0.) mu_02_min = std::max(-a/b,-1.);
+            
+            if(dbg>3)
+            {
+                std::cout << mu_02_min << "\t" << mu_02_max << "\n";
+            }
+            
 //if Discriminant <= 0 this is the only condition.
 //else I might have to enlarge the domain.
             double Disc2 = c*c*(b*b + c*c - a*a);
@@ -436,9 +408,14 @@ bool DCintegrand::set_constellation(const double xx[])
                 double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
                 double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
                 
-                if(mu_m < mu_02_min)
+                if(dbg>3)
                 {
-                    if(mu_p < mu_02_min)
+                    std::cout << mu_m << "\t" << mu_p << "\n";
+                }
+                
+                if(mu_m < mu_02_min || mu_02_max<=-1.)
+                {
+                    if(-1. <= mu_p && mu_p < mu_02_min)
                     {
 //there are 2 separate subdomains, see above.
                         is_negw1expected = true;
@@ -446,9 +423,9 @@ bool DCintegrand::set_constellation(const double xx[])
                     
                     mu_02_min = std::max(-1., mu_m);
                 }
-                if(mu_p > mu_02_max)
+                if(mu_p > mu_02_max || mu_02_min>=1.)
                 {
-                    if(mu_m > mu_02_max)
+                    if(mu_02_max < mu_m && mu_m <= 1.)
                     {
 //there are 2 separate subdomains, see above.
                         is_negw1expected = true;
@@ -456,13 +433,19 @@ bool DCintegrand::set_constellation(const double xx[])
                     
                     mu_02_max = std::min(1., mu_p);
                 }
+                
+                if(dbg>3)
+                {
+                    std::cout << mu_02_min << "\t" << mu_02_max << "\n";
+                }
+                
+                
             }//if Disc > 0.
         }
         else
         {
             printerror("the code ended up in a condition that I didn't anticipate");
             return true;
-        
         }
         
         if(dbg>3)
@@ -562,6 +545,12 @@ bool DCintegrand::set_integrand()
 //phi2 integration.
     integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
     
+    if(integrand < 0.)
+    {
+        printerror("integrand is negative");
+        return true;
+    }
+    
     return false;
 }
 
@@ -590,11 +579,12 @@ bool DCintegrand::set_X()
         printerror("X is NaN");
         return true;
     }
-    else if(X < 0.)
-    {
-        printerror("X is negative");
-        return true;
-    }
+// NO! X and G can be both negative!
+//    else if(X < 0.)
+//    {
+//        printerror("X is negative");
+//        return true;
+//    }
     
     return false;
 }
@@ -614,11 +604,12 @@ bool DCintegrand::set_G()
         printerror("G is NaN");
         return true;
     }
-    else if(G < 0.)
-    {
-        printerror("G is negative");
-        return true;
-    }
+// NO! X and G can be both negative!
+//    else if(G < 0.)
+//    {
+//        printerror("G is negative");
+//        return true;
+//    }
     
     return false;
 }
@@ -782,7 +773,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
             std::cout << "DCintegrand has been initialized\n";
         }
         
-        double xx[5] = {0.3,0.3,0.60,0.59,0.99};
+        double xx[5] = {0.3,0.3,0.60,0.44,0.99};
         if(dcint.set_constellation(xx))
         {
             std::cerr << "ERROR occurred in dcint.set_constellation\n";
