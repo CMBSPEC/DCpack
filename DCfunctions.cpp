@@ -25,6 +25,12 @@ DCintegrand::DCintegrand(void *userdata)
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_constellation(const double xx[])
 {
+
+    if(dbg>3)
+    {
+        std::cerr << "Setting boundaries and constellation\n";
+    }
+
     cst.phie = xx[0] * 2. * M_PI;
     cst.phi1 = xx[1] * 2. * M_PI;
 //------------------------------------------
@@ -57,12 +63,21 @@ bool DCintegrand::set_constellation(const double xx[])
         return true;
     }
     
-    cst.mu_01 = (mu_01_max + mu_01_min) * xx[3] + mu_01_min;
+    cst.mu_01 = (mu_01_max - mu_01_min) * xx[3] + mu_01_min;
 //------------------------------------------
+
+    mu_02_min = -1.;
+    mu_02_max = 1.;
 
 //In case we are considering the forward region, mu_02 is constrained by the energy condition
     if(dcp.intdom == "frw")
     {
+    
+        if(dbg>3)
+        {
+            std::cerr << "inside frw condition\n";
+        }
+        
         double gamma = 1./sqrt(1 - dcp.beta*dcp.beta);
         
         double a = gamma*(
@@ -93,18 +108,23 @@ bool DCintegrand::set_constellation(const double xx[])
 //if c==0. then a + b mu > 0 
         if(c==0. && b>0)
         {
-            mu_02_min = -a/b;
+            mu_02_min = std::max(-1., -a/b);
         }
         else if(c==0. && b<0)
         {
-            mu_02_max = -a/b;        
+            mu_02_max = std::min(1., -a/b);        
         }
 //else (g(x)= a + b mu) > (f(x) = sqrt(1+mu^2))
         else if(c>0)
         {
+        
+            if(dbg>3)
+            {
+                std::cerr << "    inside c>0 condition\n";
+            }
 //I start imposing that g(x)>0;
             if(b>0) mu_02_min = std::max(-1., -a/b);
-            if(b<0) mu_02_max = std::min( 1., -a/b);
+            else if(b<0) mu_02_max = std::min( 1., -a/b);
             else
             {
                 if(a>=0.)
@@ -114,7 +134,24 @@ bool DCintegrand::set_constellation(const double xx[])
                 }
                 else //no valid points
                 {
-                    mu_02_min = mu_02_max = 0.;
+                    mu_02_min = mu_02_max = 32.;
+                    //they are set to a strange number for debugging purposes
+                    
+                    if(vrb>3)
+                    {
+                        std::cout << "Boundaries and constellation have been determined\n";
+                        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                                  << "mu_e0_max= " << mu_e0_max << ",\t"
+                                  << "mu_e0= "     << cst.mu_e0 << std::endl;
+                        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                                  << "mu_01_max= " << mu_01_max << ",\t"
+                                  << "mu_01= "     << cst.mu_01 << std::endl;
+                        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                                  << "mu_02_max= " << mu_02_max << ",\t"
+                                  << "mu_02= "     << cst.mu_02 << std::endl;
+                    }
+                    
+                    
                     return false;
                 }
             }
@@ -170,8 +207,227 @@ bool DCintegrand::set_constellation(const double xx[])
         }
         else if(c<0)
         {
+            if(dbg>3)
+            {
+                std::cerr << "    inside c>0 condition\n";
+            }
             if(b>0.) mu_02_min = std::max(-a/b,-1.);
             if(b<0.) mu_02_max = std::min(-a/b, 1.);
+//if Discriminant <= 0 this is the only condition.
+//else I might have to enlarge the domain.
+            double Disc2 = c*c*(b*b + c*c - a*a);
+            if(Disc2 > 0.)
+            {
+                double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
+                double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+                
+                if(mu_p <= -1.)
+                {
+                    mu_02_min = -1.;
+                }
+                else if(mu_m <= -1.)
+                {
+                    mu_02_min = std::min(mu_02_min, mu_p);
+                }
+                else if(mu_m > -1.)
+                {
+                    if(mu_m < mu_02_min)
+                    {
+//there are 2 separate subdomains, see above.
+                        is_negw1expected = true;
+                    }
+                    mu_02_min = -1.;
+                }
+                
+                if(mu_m > 1.)
+                {
+                    mu_02_max = 1.; 
+                }
+                else if(mu_p >= 1.)
+                {
+                    mu_02_max = std::max(mu_02_max, mu_m);
+                }
+                else if(mu_p < 1.)
+                {
+                    if(mu_p > mu_02_max)
+                    {
+//there are 2 separate subdomains, see above.
+                        is_negw1expected = true;
+                    }
+                    mu_02_max = 1.;
+                }
+            }//if Disc > 0.
+        }
+        else
+        {
+            printerror("the code ended up in a condition that I didn't anticipate");
+            return true;
+        
+        }
+        
+        if(dbg>3)
+        {
+            std::cerr << "end of frw condition\n";
+        }
+    }
+//For the backscattering region mu_02 is constrained by the denominator
+    else if(dcp.intdom == "bkw")
+    {
+        if(dbg>3)
+        {
+            std::cerr << "inside bkw condition\n";
+        }
+        double gamma = 1./sqrt(1 - dcp.beta*dcp.beta);
+        
+        double a = gamma * (
+                     1. - dcp.beta * (
+                         cst.mu_01 * cst.mu_e0 
+                       + sqrt(1. - cst.mu_01*cst.mu_01) * sqrt(1. - cst.mu_e0*cst.mu_e0) *cos(cst.phi1 - cst.phie)
+                     )
+                   )
+                   + dcp.Om0 * (1. -dcp.w2 -cst.mu_01);
+
+        double b = dcp.w2 * cst.mu_01 * dcp.Om0;
+                   
+        double c = +dcp.w2 * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1);
+
+        if(dbg>3)
+        {
+            std::cout << "a= "   << a 
+                      << ",\tb=" << b
+                      << ",\tc=" << c << std::endl;
+        }
+
+//if c==0. then a + b mu > 0 
+        if(c==0. && b>0)
+        {   
+            mu_02_min = -1.;
+            mu_02_max = std::min(-a/b, 1.);
+        }
+        else if(c==0. && b<0)
+        {
+            mu_02_min = std::max(-a/b,-1.);   
+            mu_02_max = 1.;     
+        }
+//else (g(x)= a + b mu) > (f(x) = sqrt(1+mu^2))
+        else if(c<0)
+        {
+        
+            if(dbg>3)
+            {
+                std::cerr << "    inside c<0 condition\n";
+            }
+//I start imposing that g(x)>0;
+            if(b<0) mu_02_min = std::max(-1., -a/b);
+            else if(b>0) mu_02_max = std::min( 1., -a/b);
+            else
+            {
+                if(a>=0.)
+                {
+                    mu_02_min = -1.;
+                    mu_02_max = 1.;
+                }
+                else //no valid points
+                {
+                    mu_02_min = mu_02_max = 16.;
+                    //they are set to a strange number for debugging purposes
+                    
+                    if(vrb>3)
+                    {
+                        std::cout << "Boundaries and constellation have been determined\n";
+                        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                                  << "mu_e0_max= " << mu_e0_max << ",\t"
+                                  << "mu_e0= "     << cst.mu_e0 << std::endl;
+                        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                                  << "mu_01_max= " << mu_01_max << ",\t"
+                                  << "mu_01= "     << cst.mu_01 << std::endl;
+                        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                                  << "mu_02_max= " << mu_02_max << ",\t"
+                                  << "mu_02= "     << cst.mu_02 << std::endl;
+                    }
+                    
+                    return false;
+                }
+            }
+//if Discriminant <= 0 this is the only condition.
+            double Disc2 = c*c*(b*b + c*c - a*a);
+            if(Disc2 > 0.)
+            {
+//Since the discriminant is positive I can calculate the two solutions            
+                double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
+                double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+                if(mu_p < mu_m)
+                {
+                    printerror("mu_p < mu_m. Something is wrong");
+                    return true;
+                }
+
+//Now I check if these boundaries are relevant
+//if mu_p is less or equal than mu_02_min or if mu_m is bigger than mu_02_max
+//there are no valid points to accept
+                if(mu_p < mu_02_min || mu_02_max < mu_m)
+                {
+                    mu_02_min = mu_02_max = 16.;
+                    //they are set to a strange number for debugging purposes
+                    
+                    if(vrb>3)
+                    {
+                        std::cout << "Boundaries and constellation have been determined\n";
+                        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                                  << "mu_e0_max= " << mu_e0_max << ",\t"
+                                  << "mu_e0= "     << cst.mu_e0 << std::endl;
+                        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                                  << "mu_01_max= " << mu_01_max << ",\t"
+                                  << "mu_01= "     << cst.mu_01 << std::endl;
+                        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                                  << "mu_02_max= " << mu_02_max << ",\t"
+                                  << "mu_02= "     << cst.mu_02 << std::endl;
+                    }
+                    
+                    return false;
+                }
+                else
+                {
+                    if(dbg>3)
+                    {
+                        std::cout << mu_m << " " << mu_02_min << "\n";
+                        std::cout << mu_p << " " << mu_02_max << "\n";
+                    }
+                    
+                    mu_02_min = std::max(mu_m, mu_02_min);
+                    mu_02_max = std::min(mu_p, mu_02_max);
+                }
+            }//if Disc > 0.
+            else
+            {
+                mu_02_min = mu_02_max = 16.;
+                //they are set to a strange number for debugging purposes
+                
+                if(vrb>3)
+                {
+                    std::cout << "Boundaries and constellation have been determined\n";
+                    std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                              << "mu_e0_max= " << mu_e0_max << ",\t"
+                              << "mu_e0= "     << cst.mu_e0 << std::endl;
+                    std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                              << "mu_01_max= " << mu_01_max << ",\t"
+                              << "mu_01= "     << cst.mu_01 << std::endl;
+                    std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                              << "mu_02_max= " << mu_02_max << ",\t"
+                              << "mu_02= "     << cst.mu_02 << std::endl;
+                }
+                
+                return false;
+            }//if Disc <= 0.
+        }
+        else if(c>0)
+        {
+            if(dbg>3)
+            {
+                std::cerr << "    inside c>0 condition\n";
+            }
+            if(b>0.) mu_02_max = std::min(-a/b, 1.);
+            if(b<0.) mu_02_min = std::max(-a/b,-1.);
 //if Discriminant <= 0 this is the only condition.
 //else I might have to enlarge the domain.
             double Disc2 = c*c*(b*b + c*c - a*a);
@@ -208,38 +464,38 @@ bool DCintegrand::set_constellation(const double xx[])
             return true;
         
         }
-    }
-//For the backscattering region mu_02 is constrained by the denominator
-    else if(dcp.intdom == "bkw")
-    {
-        double gamma = 1./sqrt(1 - dcp.beta*dcp.beta);
         
-        double a = gamma * (
-                     1. - dcp.beta * (
-                         cst.mu_01 * cst.mu_e0 
-                       + sqrt(1. - cst.mu_01*cst.mu_01) * sqrt(1. - cst.mu_e0*cst.mu_e0) *cos(cst.phi1 - cst.phie)
-                     )
-                   )
-                   + dcp.Om0 * (1. -dcp.w2 -cst.mu_01);
-
-        double b = dcp.w2 * cst.mu_01 * dcp.Om0;
-                   
-        double c = -dcp.w2 * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1 - cst.phie);
-
-//[TODO]:implement properly the bkw region
-
-        printerror("bkw region not supported yet");
-        return true;
-
-
+        if(dbg>3)
+        {
+            std::cerr << "end of bkw condition\n";
+        }
     }
     else
     {
         printerror("dpc.intdom is neither frw nor bkw");
         return true;
     }
+    
+    if(dbg>3)
+    {
+        std::cerr << "about to set mu_02\n";
+    }
 
-    cst.mu_02 = (mu_02_max + mu_02_min) * xx[4] + mu_02_min;
+    cst.mu_02 = (mu_02_max - mu_02_min) * xx[4] + mu_02_min;
+    
+    if(vrb>3)
+    {
+        std::cout << "Boundaries and constellation have been determined\n";
+        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                  << "mu_e0_max= " << mu_e0_max << ",\t"
+                  << "mu_e0= "     << cst.mu_e0 << std::endl;
+        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                  << "mu_01_max= " << mu_01_max << ",\t"
+                  << "mu_01= "     << cst.mu_01 << std::endl;
+        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                  << "mu_02_max= " << mu_02_max << ",\t"
+                  << "mu_02= "     << cst.mu_02 << std::endl;
+    }
     
     return false;
 }
@@ -247,12 +503,25 @@ bool DCintegrand::set_constellation(const double xx[])
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_integrand()
 {
+    if(mu_02_min == mu_02_max && (mu_02_max == 32. || mu_02_max == 16.))
+    {
+//If the allowed region has zero dimension the integral is automatically zero
+//mu_02_min and mu_02_max are set to a strange number for debugging purposes
+        integrand = 0.;
+        return false;
+    }
+    
     set_alphas();
     if(set_w1())
     {
         printerror("set_w1 failed");
         return true;
     }
+    if(dbg>3)
+    {
+        std::cout << "w1 = " << w1 << std::endl;
+    }
+    
 //if the heaviside theta is set to false we can just save 0. and avoid useless
 //computations.
     if(theta_H)
@@ -279,6 +548,14 @@ bool DCintegrand::set_integrand()
     {
         printerror("set_Jacobian failed");
         return true;
+    }
+    
+    if(dbg>3)
+    {
+        std::cout << "Jacobian= " << Jacobian
+                  << ",\tX= " << X
+                  << ",\tG= " << G
+                  << ",\tOmegas= " << Omegas << std::endl;
     }
     
 //the integral is already multiplied by 2pi to take into account the trivial 
@@ -361,7 +638,7 @@ bool DCintegrand::set_Jacobian()
     
     double j_mu_e0 = mu_e0_max - mu_e0_min;
     double j_mu_01 = mu_01_max - mu_01_min;
-    double j_mu_02 = mu_02_max + mu_02_min;
+    double j_mu_02 = mu_02_max - mu_02_min;
     
     Jacobian = fabs(j_phi1 * j_phi2 * j_mu_e0 * j_mu_01 * j_mu_02);
     
@@ -480,7 +757,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
 
 //declare CUBA variables    
     int comp, nregions, neval, fail;
-    double *integral, *error, *prob;
+    double integral[1], error[1], prob[1];
 
 //Integrate the forward region
     dcpar.intdom = "frw";
@@ -493,11 +770,22 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
 //          &nregions, &neval, &fail, integral, error, prob);
 
     //mock calculations performed inside cuba
+        if(vrb>3)
+        {
+            std::cout << "-------------------------------------------------\n";
+            std::cout << "Starting evaluation of the integrand\n";
+        }
+    
         DCintegrand dcint(&dcpar);
-        double xx[5] = {0.3,0.3,0.3,0.3,0.3};
+        if(vrb>3)
+        {
+            std::cout << "DCintegrand has been initialized\n";
+        }
+        
+        double xx[5] = {0.3,0.3,0.60,0.59,0.99};
         if(dcint.set_constellation(xx))
         {
-            std::cerr << "ERROR occurred in dcint.set_integrand\n";
+            std::cerr << "ERROR occurred in dcint.set_constellation\n";
             return true;
         }
                 
@@ -507,13 +795,17 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
             return true;
         }
         std::cout << dcint.get_integrand() << std::endl;
+        
+        *integral = dcint.get_integrand();
+        *error = 0.;
+        *prob = 0.;
     //end of mock calculations
 
 //[TODO] Check integration results
     printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
            nregions, neval, fail);
     printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
-           (double)*integral, (double)*error, (double)*prob);
+           (double)integral[0], (double)error[0], (double)prob[0]);
 
 //let's assume for now that I did check if the integration was successful
     *H_w2 += *integral;
@@ -539,13 +831,34 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
 //              &nregions, &neval, &fail, integral, error, prob);
 
         //mock calculations performed inside cuba
+            if(vrb>3)
+            {
+                std::cout << "-------------------------------------------------\n";
+                std::cout << "Starting evaluation of the integrand\n";
+            }
+        
             DCintegrand dcint(&dcpar);
+            if(vrb>3)
+            {
+                std::cout << "DCintegrand has been initialized\n";
+            }
+            
+            if(dcint.set_constellation(xx))
+            {
+                std::cerr << "ERROR occurred in dcint.set_constellation\n";
+                return true;
+            }
+                    
             if(dcint.set_integrand())
             {
                 std::cerr << "ERROR occurred in dcint.set_integrand\n";
                 return true;
             }
             std::cout << dcint.get_integrand() << std::endl;
+            
+            *integral = dcint.get_integrand();
+            *error = 0.;
+            *prob = 0.;
         //end of mock calculations
         
 //[TODO] Check integration results

@@ -16,9 +16,7 @@ void pippo();
 struct constellation
 {
     double phie, phi1;
-    double mu_e0 = 0.;
-    double mu_01 = -0.9;
-    double mu_02 = -0.9;
+    double mu_e0, mu_01, mu_02;
 };
 
 class DCintegrand
