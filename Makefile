@@ -1,11 +1,10 @@
 CC      = g++
-CFLAGS  = -std=c++11 -O3
+CFLAGS  = -std=c++11 -O0
 
 OPENMP  = -fopenmp
 
 TARGET  = DCcalc
-OBJS    = setupfunctions.cpp DCfunctions.cpp
-
+OBJS    = setupfunctions.cpp DCfunctions.cpp libcuba.a
 
 $(TARGET) : main.cpp $(OBJS)
 	$(CC) -o $@ $< $(OBJS) $(CFLAGS) $(OPENMP) $(FFLAGS)
