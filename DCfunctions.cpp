@@ -82,7 +82,14 @@ DCintegrand::DCintegrand(void *userdata)
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_constellation(const double xx[])
 {
+/*    double xx[5];
 
+    xx[0] = 0.;
+    xx[1] = 0.;
+    xx[2] = 0.9;
+    xx[3] = 0.5;
+    xx[4] = 0.5;
+*/
     if(dbg>7)
     {
         for(int i = 0; i<5; i++)
@@ -833,15 +840,15 @@ void DCintegrand::set_alphas()
 {
     double mu_e1 =   cst.mu_e0 * cst.mu_01
                    + cos(cst.phie - cst.phi1) * sqrt(1.-cst.mu_e0*cst.mu_e0)
-                                      * sqrt(1.-cst.mu_01*cst.mu_01);
+                                              * sqrt(1.-cst.mu_01*cst.mu_01);
                                
     double mu_e2 =   cst.mu_e0 * cst.mu_02
                    + cos(cst.phie) * sqrt(1.-cst.mu_e0*cst.mu_e0)
-                               * sqrt(1.-cst.mu_02*cst.mu_02);
+                                   * sqrt(1.-cst.mu_02*cst.mu_02);
                                
     double mu_12 =   cst.mu_01 * cst.mu_02
                    + cos(cst.phi1) * sqrt(1.-cst.mu_01*cst.mu_01)
-                               * sqrt(1.-cst.mu_02*cst.mu_02);
+                                   * sqrt(1.-cst.mu_02*cst.mu_02);
                                
     alpha_e0 = 1.- dcp.beta * cst.mu_e0;
     alpha_e1 = 1.- dcp.beta * mu_e1;
@@ -865,10 +872,17 @@ bool DCintegrand::set_w1()
             +          alpha_01 * dcp.Om0
             - dcp.w2 * alpha_12 * dcp.Om0
          );
+
+//w1 is not only bounded from below: it must also not exceed the total energy 
+//of the initial system.
+    double w1_max =   1. 
+                    - dcp.w2 
+                    - 1./dcp.Om0 
+                    + 1./sqrt(1.-dcp.beta*dcp.beta) /dcp.Om0;
      
     if(w1!=w1)
     {
-        printerror("w1 is NaN");
+        printerror("w1 is NaN");        
         return true;
     }
     else if(w1 < 0.)
@@ -883,6 +897,24 @@ bool DCintegrand::set_w1()
         else
         {    
             printerror("w1 is negative");
+            return true;
+        }
+    }
+    else if(w1 >= w1_max)
+//it might happen that w1 is not negative outside the boundary, but rather too big.
+//both conditions are valid and need to be checked.
+//Note to myself: Basically w1 falls in the condition<0 && denominator<0 region
+    {
+        if(is_negw1expected)
+        {
+            theta_H = false;
+            if(dbg > 2)
+            std::cout << "a w1 > w1_max encountered while it was expected.\n"
+                      << "theta_H set to false\n\n";
+        }
+        else
+        {    
+            printerror("w1 > w1_max");
             return true;
         }
     }
@@ -949,7 +981,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
     int VERBOSE = std::min(vrb,3);
     int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
     int MINEVAL = 0;
-    int MAXEVAL = 100000;
+    int MAXEVAL = 10000000;
 //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
     int KEY = 0;//cuhre cubature rule set to default.
     char STATEFILE[] = "";//don't store internal state
