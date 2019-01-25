@@ -121,14 +121,14 @@ bool DCintegrand::set_constellation(const double xx[])
         mu_01_max =  1.;
     }
 //For the backscattering region we use a rough estimate of mu_01_min
-    else if(dcp.intdom == "bkw")
-    {
+//    else if(dcp.intdom == "bkw")
+//    {
 //We obtained this estimate minimizing the denominator w.r.t. mu_01 BEFORE doing the alignement.
 //It is not the exact value on the boundery but rather a conservarive guess.
-        mu_01_min =   (1. - dcp.beta) * dcp.eps / dcp.Om0 + 1. - 2. * dcp.w2;
-        mu_01_min = std::max(-1., mu_01_min);
-        mu_01_max = 1.;
-    }
+//        mu_01_min =   (1. - dcp.beta) * dcp.eps / dcp.Om0 + 1. - 2. * dcp.w2;
+//        mu_01_min = std::max(-1., mu_01_min);
+//        mu_01_max = 1.;
+//    }
     else
     {
         printerror("dpc.intdom is neither frw nor bkw");
@@ -220,6 +220,8 @@ bool DCintegrand::set_constellation(const double xx[])
             if(dbg>3)
             {
                 std::cerr << "    inside c>0 condition\n";
+                std::cerr << "    initial mu_02_min = " << mu_02_min 
+                          << ", mu_02_max = " << mu_02_max << std::endl;
             }
 //I start imposing that g(x)>0;
             if(b>0) mu_02_min = std::max(-1., -a/b);
@@ -251,6 +253,13 @@ bool DCintegrand::set_constellation(const double xx[])
                     return false;
                 }
             }
+            
+            if(dbg>4)
+                {
+                    std::cerr << "    initial mu_02_min = " << mu_02_min 
+                        << ", mu_02_max = " << mu_02_max << std::endl;
+                }
+            
             if(mu_02_max <= -1. || mu_02_min >= 1.)
             {
                 //no valid points
@@ -281,6 +290,10 @@ bool DCintegrand::set_constellation(const double xx[])
             double Disc2 = c*c*(b*b + c*c - a*a);
             if(Disc2 > 0.)
             {
+                if(dbg>3)
+                {
+                    std::cerr << "    inside Disc2 > 0. condition\n";
+                }
 //Since the discriminant is positive I can calculate the two solutions            
                 double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
                 double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
@@ -326,10 +339,19 @@ bool DCintegrand::set_constellation(const double xx[])
         {
             if(dbg>3)
             {
-                std::cerr << "    inside c>0 condition\n";
+                std::cerr << "    inside c<0 condition\n";
+                std::cerr << "    initial mu_02_min = " << mu_02_min 
+                        << ", mu_02_max = " << mu_02_max << std::endl;
             }
             if(b>0.) mu_02_min = std::max(-a/b,-1.);
             if(b<0.) mu_02_max = std::min(-a/b, 1.);
+            
+            if(dbg>4)
+                {
+                    std::cerr << "    initial mu_02_min = " << mu_02_min 
+                        << ", mu_02_max = " << mu_02_max << std::endl;
+                }
+            
 //if Discriminant <= 0 this is the only condition.
 //else I might have to enlarge the domain.
             double Disc2 = c*c*(b*b + c*c - a*a);
@@ -340,7 +362,7 @@ bool DCintegrand::set_constellation(const double xx[])
                 
                 if(mu_m < mu_02_min || mu_02_max < -1.)
                 {
-                    if(-1. <= mu_p && mu_p < mu_02_min)
+                    if(-1. <= mu_p && mu_p < mu_02_min && mu_02_min <1.)
                     {
 //there are 2 separate subdomains, see above.
                         is_negw1expected = true;
@@ -351,7 +373,7 @@ bool DCintegrand::set_constellation(const double xx[])
                 
                 if(mu_02_max < mu_p || mu_02_min > 1.)
                 {
-                    if(mu_02_max < mu_m && mu_m <= 1.)
+                    if(-1. < mu_02_max && mu_02_max < mu_m && mu_m <= 1.)
                     {
 //there are 2 separate subdomains, see above.
                         is_negw1expected = true;
@@ -360,6 +382,30 @@ bool DCintegrand::set_constellation(const double xx[])
                     mu_02_max = std::min(-1.,mu_p);
                 }
             }//if Disc > 0.
+            else if(mu_02_max <= -1. || mu_02_min >= 1.)
+            {
+                //no valid points
+                mu_02_min = mu_02_max = 16.;
+                //they are set to a strange number for debugging purposes
+                
+                if(vrb>3)
+                {
+                    std::cout << "Boundaries and constellation have been determined\n";
+                    std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+                    std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+                    std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                              << "mu_e0_max= " << mu_e0_max << ",\t"
+                              << "mu_e0= "     << cst.mu_e0 << std::endl;
+                    std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                              << "mu_01_max= " << mu_01_max << ",\t"
+                              << "mu_01= "     << cst.mu_01 << std::endl;
+                    std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                              << "mu_02_max= " << mu_02_max << ",\t"
+                              << "mu_02= "     << cst.mu_02 << std::endl;
+                }
+                
+                return false;
+            }
         }
         else
         {
