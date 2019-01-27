@@ -82,6 +82,19 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     if(fuffa!= "wmin") goto hasfailed;
     if_runpars >> dcpar.wmin;
     
+    getline(if_runpars,fuffa);
+    getline(if_runpars,fuffa);
+    getline(if_runpars,fuffa);
+    
+    if_runpars >> fuffa;
+    if(fuffa!= "sampling_points") goto hasfailed;
+    if_runpars >> num_points;
+    
+    if_runpars >> fuffa;
+    if(fuffa!= "shy") goto hasfailed;
+    if_runpars >> shy;
+    
+    
     //I calculate derived quantities
     dcpar.eps= 1./sqrt(1-dcpar.beta*dcpar.beta);
         
@@ -93,6 +106,7 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
         std::cout << " -omega0 has been set to " << dcpar.Om0 << std::endl;
         std::cout << " -w2 has been set to "     << dcpar.w2   << std::endl;
         std::cout << " -wmin has been set to "   << dcpar.wmin << std::endl;
+        printfineline();
     }
     
     return false;
@@ -100,7 +114,14 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     hasfailed:
     if(dbg>1) std::cout << "fuffa =" << fuffa << "XXX" << std::endl;
     printerror("The input file has the wrong structure");
+    std::cerr << "  Last token read = " << fuffa << std::endl;
     return true;
+}
+//---------------------------------------------------------------------------------------
+
+std::string runparams::get_of_name()
+{
+    return of_sstr.str(); //.c_str()
 }
 //---------------------------------------------------------------------------------------
 
@@ -108,9 +129,18 @@ void printerror(std::string errmsg)
 {
     std::cerr << "ERROR: " << errmsg << std::endl;
 }
+//---------------------------------------------------------------------------------------
 
+void printfineline()
+{
+    std::cout << "----------------------------------------------------------------------\n";
+}
+//---------------------------------------------------------------------------------------
 
-
+void printthickline()
+{
+    std::cout << "\n======================================================================\n";
+}
 
 
 

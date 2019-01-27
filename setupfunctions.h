@@ -6,11 +6,11 @@ extern int vrb;
 
 struct DCparams
 {
-    double eps  = 1.1547005383792517;
-    double beta = 0.5;
-    double Om0  = 0.1;
+    double eps  = 1.005037815259212;
+    double beta = 0.1;
+    double Om0  = 0.3;
     double w2   = 0.8;
-    double wmin = 1.e-3;
+    double wmin = 1.e-2;
     
     std::string intdom;
 };
@@ -19,10 +19,20 @@ class runparams
 {
   public:
     DCparams dcpar;
-    std::string f_name = "defaultoutputfilename.dat";
+    
+    std::string f_name = "defaultoutputfile.dat";
     bool is_parsefile=false;
     
+//I don't want to end up integrating a single point,
+//therefore I keep w2 clear of the extremes by an amount shy*wmin
+    double shy = 2.;
+    
+//number of sample points to produce the plots
+    int num_points = 10;   
+    
     bool preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern);
+    
+    std::string get_of_name();
     
   private:
     std::stringstream of_sstr;
@@ -32,6 +42,8 @@ class runparams
 };
 
 void printerror(std::string errmsg);
+void printfineline();
+void printthickline();
 
 
 

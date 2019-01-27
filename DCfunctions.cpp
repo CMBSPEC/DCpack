@@ -22,14 +22,14 @@
 static int Integrand(const int *ndim, const cubareal xx[],
                      const int *ncomp, cubareal ff[], void *dcpar)
 {
-    if(vrb>3)
+    if(vrb>6)
     {
         std::cout << "-------------------------------------------------\n";
         std::cout << "Starting evaluation of the integrand\n";
     }
 
     DCintegrand dcint(dcpar);
-    if(vrb>3)
+    if(vrb>6)
     {
         std::cout << "DCintegrand has been initialized\n";
     }
@@ -193,7 +193,7 @@ bool DCintegrand::set_constellation(const double xx[])
                 mu_02_min = mu_02_max = 32.;
                 //they are set to a strange number for debugging purposes
                 
-                if(vrb>3)
+                if(vrb>6)
                 {
                     std::cout << "Boundaries and constellation have been determined\n";
                     std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
@@ -233,7 +233,7 @@ bool DCintegrand::set_constellation(const double xx[])
                     mu_02_min = mu_02_max = 32.;
                     //they are set to a strange number for debugging purposes
                     
-                    if(vrb>3)
+                    if(vrb>6)
                     {
                         std::cout << "Boundaries and constellation have been determined\n";
                         std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
@@ -266,7 +266,7 @@ bool DCintegrand::set_constellation(const double xx[])
                 mu_02_min = mu_02_max = 32.;
                 //they are set to a strange number for debugging purposes
                 
-                if(vrb>3)
+                if(vrb>6)
                 {
                     std::cout << "Boundaries and constellation have been determined\n";
                     std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
@@ -388,7 +388,7 @@ bool DCintegrand::set_constellation(const double xx[])
                 mu_02_min = mu_02_max = 16.;
                 //they are set to a strange number for debugging purposes
                 
-                if(vrb>3)
+                if(vrb>6)
                 {
                     std::cout << "Boundaries and constellation have been determined\n";
                     std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
@@ -684,7 +684,7 @@ bool DCintegrand::set_constellation(const double xx[])
 
     cst.mu_02 = (mu_02_max - mu_02_min) * xx[4] + mu_02_min;
     
-    if(vrb>3)
+    if(vrb>6)
     {
         std::cout << "Boundaries and constellation have been determined\n";
         std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
@@ -921,10 +921,10 @@ bool DCintegrand::set_w1()
 
 //w1 is not only bounded from below: it must also not exceed the total energy 
 //of the initial system.
-    double w1_max =   1. 
+    double w1_max =   1.
+                    + 1./sqrt(1.-dcp.beta*dcp.beta) /dcp.Om0
                     - dcp.w2 
-                    - 1./dcp.Om0 
-                    + 1./sqrt(1.-dcp.beta*dcp.beta) /dcp.Om0;
+                    - 1./dcp.Om0;
      
     if(w1!=w1)
     {
@@ -1022,12 +1022,12 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
     int NDIM = 5;//number of dimensions of the integral
     int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
     int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
-    double EPSREL = 1.e-4;//requested relative precision. Let's be conservative.
+    double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
     double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
-    int VERBOSE = std::min(vrb,3);
+    int VERBOSE = std::min(std::max(vrb-2,0),3);
     int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
     int MINEVAL = 0;
-    int MAXEVAL = 10000000;
+    int MAXEVAL = 100000000;
 //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
     int KEY = 0;//cuhre cubature rule set to default.
     char STATEFILE[] = "";//don't store internal state
@@ -1040,6 +1040,11 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
           &nregions, &neval, &fail, integral, error, prob);
 
 //[TODO] Check integration results
+    if(vrb>1)
+    {
+        std::cout << std::endl;
+        printfineline();
+    }
     printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
            nregions, neval, fail);
     printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
