@@ -28,7 +28,9 @@ class runparams
     double shy = 2.;
     
 //number of sample points to produce the plots
-    int num_points = 10;   
+    int num_points = 20;
+//number of iterations to produce the plots
+    int iterations = 5;
     
     bool preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern);
     

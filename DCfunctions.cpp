@@ -1000,14 +1000,15 @@ void DCintegrand::set_auxiliaryvariables()
     return;
 }
 
-bool DCintegrator(DCparams dcpar, double *H_w2)
+bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
+                  double *probability, int *fail)
 {
 //initialize H_w2 to 0
     *H_w2 = 0.;
 
 //declare CUBA variables    
-    int comp, nregions, neval, fail;
-    double integral[1], error[1], prob[1];
+    int comp, nregions, neval;
+    double integral[1], err[1], prob[1];
 
 //Integrate the forward region
     dcpar.intdom = "frw";
@@ -1037,51 +1038,31 @@ bool DCintegrator(DCparams dcpar, double *H_w2)
           EPSREL, EPSABS, VERBOSE | FLAGS,
           MINEVAL, MAXEVAL, KEY,
           STATEFILE, SPIN,
-          &nregions, &neval, &fail, integral, error, prob);
+          &nregions, &neval, fail, integral, err, prob);
 
-//[TODO] Check integration results
-    if(vrb>1)
+    if(*fail)
     {
-        std::cout << std::endl;
-        printfineline();
+        printthickline();
+        std::cout << " ATTENTION: CUHRE fail detected\n";
+        printthickline();
     }
-    printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
-           nregions, neval, fail);
-    printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
-           (double)integral[0], (double)error[0], (double)prob[0]);
 
-//let's assume for now that I did check if the integration was successful
-    *H_w2 += integral[0];
+    if(vrb>0)
+    {
+        if(vrb>1)
+        {
+            std::cout << std::endl;
+            printfineline();
+        }
+        printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
+               nregions, neval, *fail);
+        printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
+               (double)integral[0], (double)err[0], (double)prob[0]);
+    }
 
-//The backward region is always forbidden by the maximum w1 condition
-////Possibly integrate the backward region
-//    double checkcorner = 1. - dcpar.beta 
-//                         - 2. * dcpar.w2 * dcpar.Om0 * sqrt(1. - dcpar.beta * dcpar.beta);
-//                         
-////if the backward region exists, the (mu_e0 = 1, mu_01 = 1, mu_02 = -1) corner 
-////is definitely inside. 
-////Therefore I check if the defining condition,
-////i.e., the denominator < 0 is met there.
-//    if(checkcorner < 0.)
-//    {
-//        dcpar.intdom = "bkw";
-//        
-//Call CUBA bla bla bla
-//        Cuhre(NDIM, NCOMP, Integrand, &dcpar, NVEC,
-//              EPSREL, EPSABS, VERBOSE | FLAGS,
-//              MINEVAL, MAXEVAL, KEY,
-//              STATEFILE, SPIN,
-//              &nregions, &neval, &fail, integral, error, prob);
-//        
-//[TODO] Check integration results
-//        printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
-//               nregions, neval, fail);
-//        printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
-//               (double)*integral, (double)*error, (double)*prob);
-//    
-//let's assume for now that I did check if the integration was successful
-//        *H_w2 += integral[0];
-//    }
+    *H_w2 = integral[0];
+    *error = err[0];
+    *probability = prob[0];
 
     return false;
 }

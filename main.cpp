@@ -6,18 +6,20 @@
 #include <time.h>
 #include <fstream>
 #include <string.h>
+#include <iomanip>
 
 #include "setupfunctions.h"
 #include "DCfunctions.h"
+#include "adaptivesampling.h"
 
 int dbg = 0;
 int vrb = 1;
 
 int main(int argc, char *argv[])
 {
-/************************************************
+/*******************************************************************************
     INITIALIZATION
-************************************************/
+*******************************************************************************/
     time_t start_time;
     start_time = time(0);
 
@@ -94,63 +96,99 @@ int main(int argc, char *argv[])
         std::cout << "  w2   = " << rp.dcpar.w2   << std::endl;
         std::cout << "  wmin = " << rp.dcpar.wmin << std::endl;
         std::cout << "  number of sample points = " << rp.num_points << std::endl;
+        std::cout << "  number of iterations = " << rp.iterations << std::endl;
         
         printthickline();
         std::cout << "Now computing the integrals\n";
     }
+    
+    
+/*******************************************************************************
+    COMPUTATION
+*******************************************************************************/
     start_time=time(0);
 
-//To keep main tidy the function DCintegrator deals with all preliminary calculations
-//and calls CUBA.
-//The output is saved in the variable H_w2
-    std::vector <double> v_H_w2;
+//The output is saved in these vectors
     std::vector <double> v_w2;
+    std::vector <double> v_H_w2;
+    std::vector <double> v_error;
+    std::vector <double> v_probability;
+    std::vector <int> v_fail;
     
+//I prepare the points that need to be sampled next
+    std::vector <double> new_w2_batch;
+    
+    if(is_singlew2)
+    {
+        rp.iterations = 1;
+        new_w2_batch.push_back(rp.dcpar.w2);
+    }
+    else
+    {
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
-    double w2_min = rp.shy * rp.dcpar.wmin;
-    
+        double w2_min = rp.shy * rp.dcpar.wmin;
+
 //w2 is not only bounded from below: it must also not exceed the total energy 
 //of the initial system.
-    double w2_max = is_singlew2 ? 
-                    rp.dcpar.w2 :
-                      1.
-                    + 1./sqrt(1.-rp.dcpar.beta*rp.dcpar.beta) /rp.dcpar.Om0
-                    - rp.shy * rp.dcpar.wmin
-                    - 1./rp.dcpar.Om0;
-                    
-//I start from w2_max and work my way down
-//the loop starts with the value that were se _before_ the loop, and update them
-//at the end.
-//This prevent some code repetition due to the single w2 mode.
-    rp.dcpar.w2 = w2_max;
+        double w2_max =   1.
+                        + 1./sqrt(1.-rp.dcpar.beta*rp.dcpar.beta) /rp.dcpar.Om0
+                        - rp.shy * rp.dcpar.wmin
+                        - 1./rp.dcpar.Om0;
     
-    int count = is_singlew2?
-                1 :
-                rp.num_points;    
-    
-    for(int i= count; i>0; i--)
-    {
-        double H_w2 = 0.;
-        
-        if(DCintegrator(rp.dcpar, &H_w2))
+        for(int i=0; i< rp.num_points; i++)
         {
-            std::cerr << "ERROR occurred in DCintegrator\n";
-            return 1;
-        }        
-        
-//sample point and values are saved in two vectors
-        v_H_w2.push_back(H_w2);
-        v_w2.push_back(rp.dcpar.w2);
-        
-//if we are running in single w2 mode we exit the loop
-        if(is_singlew2) break;
-        
-//sample point is updated for the next round
-        rp.dcpar.w2 =   (w2_max - w2_min)/(double(count) - 1.) * (double(i) - 2.) 
-                      + w2_min;
+            double w2 = (w2_max - w2_min)/(double(rp.num_points) - 1.) * double(i) 
+                        + w2_min;
+            new_w2_batch.push_back(w2);
+        }
     }
 
+//I loop over the number of iterations
+    int iter = 0;
+    while(true)
+    {
+//I loop over the new batch of points and perform the integration
+        for(int i = 0; i< new_w2_batch.size(); i++)
+        {
+            rp.dcpar.w2 = new_w2_batch[i];
+            double H_w2 = 0.;
+            double error = 0.;
+            double probability = 0.;
+            int fail = 0; 
+            
+            if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+            {
+                std::cerr << "ERROR occurred in DCintegrator\n";
+                return 1;
+            }
+            
+//sampled values are saved in the vector
+            v_H_w2.push_back(H_w2);
+            v_error.push_back(error);
+            v_probability.push_back(probability);
+            v_fail.push_back(fail);
+        }
+
+//append the batch to the output vector
+        v_w2.insert(v_w2.end(), new_w2_batch.begin(), new_w2_batch.end());
+
+//I increase iter and break the loop if needed
+        iter++;
+        if(iter>= rp.iterations) break;
+        
+//I prepare the new batch using adaptive sampling
+        bool fail;
+        
+        new_w2_batch = adaptive_sampling(v_w2, v_H_w2, fail);
+                                         
+        if(fail)
+        {
+            std::cerr << "ERROR occurred in adaptive_sampling\n";
+            return 1;
+        }
+    }
+    
     if(vrb>0)
     {
         printfineline();
@@ -161,6 +199,11 @@ int main(int argc, char *argv[])
         << (((time(0)-start_time)%3600)%60 ) << "s.\n";
     }
     
+    
+/*******************************************************************************
+    OUTPUT
+*******************************************************************************/
+    
 //We save the output vectors in the file
     if(vrb>0)
     {
@@ -168,9 +211,23 @@ int main(int argc, char *argv[])
         std::cout << "Now writing output in: " << rp.get_of_name() << "\n";
     }
     
+//Write header
+    of_1phKern << "# Renormalized Gould function w*H(w)\n"
+               << "# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+               << "# Run parameters are:\n"
+               << "#   eps  = " << rp.dcpar.eps
+               << "\n#   beta = " << rp.dcpar.beta
+               << "\n#   Om0  = " << rp.dcpar.Om0
+               << "\n#   wmin = " << rp.dcpar.wmin
+               << "\n#\n# 1:w_2\t\t\t2:w_2*H(w_2)\t3:error\t\t\t4:probability\t5:fail\n#\n";    
+    
     for(int i = 0; i < v_w2.size(); i++)
     {
-        of_1phKern << v_w2[i] << "\t" << v_H_w2[i] << std::endl;
+        of_1phKern << std::fixed << std::setprecision(10)
+                   << v_w2[i] << "\t" << v_H_w2[i]
+                   << "\t" << v_error[i]
+                   << "\t" << v_probability[i]
+                   << "\t" << v_fail[i] << std::endl;
     }
     
     of_1phKern.close();

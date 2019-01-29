@@ -91,6 +91,10 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     if_runpars >> num_points;
     
     if_runpars >> fuffa;
+    if(fuffa!= "iterations") goto hasfailed;
+    if_runpars >> iterations;
+    
+    if_runpars >> fuffa;
     if(fuffa!= "shy") goto hasfailed;
     if_runpars >> shy;
     
@@ -141,8 +145,7 @@ void printthickline()
 {
     std::cout << "\n======================================================================\n";
 }
-
-
+//---------------------------------------------------------------------------------------
 
 
 

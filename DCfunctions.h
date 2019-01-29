@@ -65,7 +65,7 @@ class DCintegrand
     
 };
 
-bool DCintegrator(DCparams, double *);
+bool DCintegrator(DCparams, double *, double *, double *, int *);
 
 
 
