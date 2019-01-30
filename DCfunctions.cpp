@@ -6,6 +6,7 @@
 #include <time.h>
 #include <fstream>
 #include <string.h>
+#include <iomanip>
 
 #include "setupfunctions.h"
 #include "DCfunctions.h"
@@ -360,6 +361,14 @@ bool DCintegrand::set_constellation(const double xx[])
                 double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
                 double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
                 
+                if(dbg>4)
+                {
+                    std::cerr << "    initial mu_m = " << mu_m 
+                              << ", mu_p = " << mu_p << std::endl;
+                }
+                
+                double store_mu_min = mu_02_min;
+                
                 if(mu_m < mu_02_min || mu_02_max < -1.)
                 {
                     if(-1. <= mu_p && mu_p < mu_02_min && mu_02_min <1.)
@@ -368,7 +377,7 @@ bool DCintegrand::set_constellation(const double xx[])
                         is_negw1expected = true;
                     }
 
-                    mu_02_min = std::max(-1., mu_m);
+                    store_mu_min = std::max(-1., mu_m);
                 }
                 
                 if(mu_02_max < mu_p || mu_02_min > 1.)
@@ -378,16 +387,22 @@ bool DCintegrand::set_constellation(const double xx[])
 //there are 2 separate subdomains, see above.
                         is_negw1expected = true;
                     }
-                    
-                    mu_02_max = std::min(-1.,mu_p);
+
+                    mu_02_max = std::min(1.,mu_p);
                 }
+                
+                mu_02_min = store_mu_min;
+
             }//if Disc > 0.
-            else if(mu_02_max <= -1. || mu_02_min >= 1.)
+
+
+
+            if(mu_02_max <= -1. || mu_02_min >= 1.)
             {
                 //no valid points
                 mu_02_min = mu_02_max = 16.;
                 //they are set to a strange number for debugging purposes
-                
+
                 if(vrb>6)
                 {
                     std::cout << "Boundaries and constellation have been determined\n";
@@ -682,6 +697,12 @@ bool DCintegrand::set_constellation(const double xx[])
         std::cerr << "about to set mu_02\n";
     }
 
+    if(mu_02_max < mu_02_min)
+    {
+        printerror("mu_02_max < mu_02_min");
+        return true;
+    }
+
     cst.mu_02 = (mu_02_max - mu_02_min) * xx[4] + mu_02_min;
     
     if(vrb>6)
@@ -769,6 +790,25 @@ bool DCintegrand::set_integrand()
     if(integrand < 0.)
     {
         printerror("integrand is negative");
+        std::cerr << "Jacobian= " << Jacobian
+                  << ",\tX= " << X
+                  << ",\tG= " << G
+                  << ",\tOmegas= " << Omegas << std::endl;
+      
+        std::cerr << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+        std::cerr << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+        std::cerr << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                  << "mu_e0_max= " << mu_e0_max << ",\t"
+                  << "mu_e0= "     << cst.mu_e0 << std::endl;
+        std::cerr << "  mu_01_min= " << mu_01_min << ",\t" 
+                  << "mu_01_max= " << mu_01_max << ",\t"
+                  << "mu_01= "     << cst.mu_01 << std::endl;
+        std::cerr << "  mu_02_min= " << mu_02_min << ",\t" 
+                  << "mu_02_max= " << mu_02_max << ",\t"
+                  << "mu_02= "     << cst.mu_02 << std::endl;
+        std::cerr << "w1= " << w1 << std::endl;
+                  
+                  
         return true;
     }
     
@@ -931,7 +971,7 @@ bool DCintegrand::set_w1()
         printerror("w1 is NaN");        
         return true;
     }
-    else if(w1 < 0.)
+    else if(w1 <= dcp.wmin)
     {
         if(is_negw1expected)
         {
@@ -943,6 +983,29 @@ bool DCintegrand::set_w1()
         else
         {    
             printerror("w1 is negative");
+            
+            std::cerr << "numerator= " << alpha_e0 * dcp.eps
+                                          - dcp.w2 * alpha_e2 * dcp.eps
+                                          - dcp.w2 * alpha_02 * dcp.Om0
+                      << ", denominator= " << alpha_e1 * dcp.eps
+                                              + alpha_01 * dcp.Om0
+                                              - dcp.w2 * alpha_12 * dcp.Om0
+                      << std::endl;
+            printf("  alpha_e0 = %f\n  alpha_e1 = %f\n  alpha_e2 = %f\n  alpha_01 = %f\n  alpha_02 = %f\n  alpha_12 = %f\n  Om0 = %f\n  w2 = %f\n",
+                    alpha_e0, alpha_e1, alpha_e2, alpha_01, alpha_02, alpha_12, dcp.Om0, dcp.w2);
+            
+            std::cerr << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+            std::cerr << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+            std::cerr << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                      << "mu_e0_max= " << mu_e0_max << ",\t"
+                      << "mu_e0= "     << cst.mu_e0 << std::endl;
+            std::cerr << "  mu_01_min= " << mu_01_min << ",\t" 
+                      << "mu_01_max= " << mu_01_max << ",\t"
+                      << "mu_01= "     << cst.mu_01 << std::endl;
+            std::cerr << "  mu_02_min= " << mu_02_min << ",\t" 
+                      << "mu_02_max= " << mu_02_max << ",\t"
+                      << "mu_02= "     << cst.mu_02 << std::endl;
+            
             return true;
         }
     }
@@ -1034,6 +1097,14 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     char STATEFILE[] = "";//don't store internal state
     void *SPIN = NULL;//CUBA takes the trash out like a big boy.
 
+    if(vrb>1)
+    {
+        std::cout << std::endl;
+        printfineline();
+
+        std::cout << "w2 = " << std::fixed << std::setprecision(12) << dcpar.w2 << std::endl;
+    }
+
     Cuhre(NDIM, NCOMP, Integrand, &dcpar, NVEC,
           EPSREL, EPSABS, VERBOSE | FLAGS,
           MINEVAL, MAXEVAL, KEY,
@@ -1042,18 +1113,14 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
 
     if(*fail)
     {
+        if(*fail == -99) return true;
         printthickline();
         std::cout << " ATTENTION: CUHRE fail detected\n";
         printthickline();
     }
 
-    if(vrb>0)
+    if(vrb>1)
     {
-        if(vrb>1)
-        {
-            std::cout << std::endl;
-            printfineline();
-        }
         printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
                nregions, neval, *fail);
         printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",

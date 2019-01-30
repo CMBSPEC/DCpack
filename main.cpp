@@ -144,6 +144,12 @@ int main(int argc, char *argv[])
         }
     }
 
+//Here I do a trick. If the integral is 0, I sostitute it with a finite number
+//to make the adaptive sampling work.
+//It is fine cause I keep track of the modified entries, and I put them back to
+//0 in the end.
+    std::vector <int> modified_entries;
+
 //I loop over the number of iterations
     int iter = 0;
     while(true)
@@ -163,6 +169,12 @@ int main(int argc, char *argv[])
                 return 1;
             }
             
+            if(H_w2==0.)
+            {
+                modified_entries.push_back(v_H_w2.size());
+                H_w2 = 1.e12;
+            }
+            
 //sampled values are saved in the vector
             v_H_w2.push_back(H_w2);
             v_error.push_back(error);
@@ -180,6 +192,11 @@ int main(int argc, char *argv[])
 //I prepare the new batch using adaptive sampling
         bool fail;
         
+        for(int i=0; i < v_w2.size(); i++)
+        {
+            std::cout << v_w2[i] << " " << v_H_w2[i] << std::endl;
+        }        
+        
         new_w2_batch = adaptive_sampling(v_w2, v_H_w2, fail);
                                          
         if(fail)
@@ -187,6 +204,12 @@ int main(int argc, char *argv[])
             std::cerr << "ERROR occurred in adaptive_sampling\n";
             return 1;
         }
+    }
+    
+//I restore the 0s
+    for(int i = 0; i < modified_entries.size(); i++)
+    {
+        v_H_w2[ modified_entries[i] ] = 0.;
     }
     
     if(vrb>0)

@@ -50,6 +50,7 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     if (!of_1phKern.is_open())
     {
         printerror("unable to open output file");
+        std::cerr << of_sstr.str().c_str() << std::endl;
         return true;
     }
     
