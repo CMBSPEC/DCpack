@@ -65,11 +65,20 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
         getline(if_runpars,fuffa);
     }
     
+    bool is_eps_set;
+    
     if_runpars >> fuffa;
-//    if(fuffa!= "epsilon") goto hasfailed;
-//    if_runpars >> dcpar.eps;
-    if(fuffa!= "beta") goto hasfailed;
-    if_runpars >> dcpar.beta;
+    if(fuffa == "epsilon")
+    {
+        if_runpars >> dcpar.eps;
+        is_eps_set = true;
+    }
+    else if(fuffa == "beta")
+    {
+        if_runpars >> dcpar.beta;
+        is_eps_set = false;
+    }
+    else goto hasfailed;
     
     if_runpars >> fuffa;
     if(fuffa!= "omega0") goto hasfailed;
@@ -99,9 +108,15 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     if(fuffa!= "shy") goto hasfailed;
     if_runpars >> shy;
     
-    
     //I calculate derived quantities
-    dcpar.eps= 1./sqrt(1-dcpar.beta*dcpar.beta);
+    if(is_eps_set)
+    {
+        dcpar.beta = sqrt(1. - 1./dcpar.eps/dcpar.eps);
+    }
+    else
+    {
+        dcpar.eps= 1./sqrt(1-dcpar.beta*dcpar.beta);
+    }
         
     if(vrb>1)
     {

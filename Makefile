@@ -1,6 +1,6 @@
 
 CC      = g++
-CFLAGS  = -std=c++11 -O0
+CFLAGS  = -std=c++11 -O3
 
 OPENMP  = -fopenmp
 

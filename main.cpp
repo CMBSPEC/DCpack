@@ -190,12 +190,7 @@ int main(int argc, char *argv[])
         if(iter>= rp.iterations) break;
         
 //I prepare the new batch using adaptive sampling
-        bool fail;
-        
-/*        for(int i=0; i < v_w2.size(); i++)
-        {
-            std::cout << v_w2[i] << " " << v_H_w2[i] << std::endl;
-        }  */      
+        bool fail;    
         
         new_w2_batch = adaptive_sampling(v_w2, v_H_w2, fail);
                                          
