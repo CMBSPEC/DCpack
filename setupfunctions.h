@@ -13,6 +13,8 @@ struct DCparams
     double wmin = 1.e-2;
     
     std::string intdom;
+    
+    bool is_cuhre = true;
 };
 
 class runparams

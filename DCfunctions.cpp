@@ -11,6 +11,8 @@
 #include "setupfunctions.h"
 #include "DCfunctions.h"
 
+#define W1_TOL 1.e-5
+
 #if REALSIZE == 16
 #include "cubaq.h"
 #elif REALSIZE == 10
@@ -151,9 +153,7 @@ bool DCintegrand::set_constellation(const double xx[])
             std::cerr << "inside frw condition\n";
         }
         
-        double gamma = 1./sqrt(1 - dcp.beta*dcp.beta);
-        
-        double a = gamma*(
+        double a = dcp.eps*(
                        1.
                      - dcp.w2
                      - dcp.wmin
@@ -170,12 +170,12 @@ bool DCintegrand::set_constellation(const double xx[])
                    );
 
         double b = dcp.w2 * (
-                     gamma * dcp.beta * cst.mu_e0 
+                     dcp.eps * dcp.beta * cst.mu_e0 
                    + dcp.Om0 * (1. - dcp.wmin * cst.mu_01)
                    );
                    
         double c = dcp.w2 * (  dcp.wmin * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
-                             - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * gamma
+                             - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
                             );
         
 //if c==0. then a + b mu >= 0 
@@ -295,12 +295,54 @@ bool DCintegrand::set_constellation(const double xx[])
                 {
                     std::cerr << "    inside Disc2 > 0. condition\n";
                 }
-//Since the discriminant is positive I can calculate the two solutions            
-                double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
-                double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+
+                double mu_m, mu_p;
+
+                if( Disc2 < a*b*a*b/4. )
+                {
+                    mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
+                    mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+                }
+                else
+                {
+//Since the discriminant is positive I can calculate the two solutions
+//The usual formula might be numerically unstable when 4AC << B^2
+//hence it is better to only use
+//the stable solution (-b -sign(b) disc) and calculate the other using 
+//Viete relation
+//See Numerical Recipes 5.6
+                    if(a*b < 0)
+                    {
+                        double q = -(a*b - sqrt(Disc2));
+                        mu_p = q/(b*b + c*c);
+                        mu_m = (a*a - c*c == 0.) ?
+                               0. :
+                               a*a/q - c*c/q;
+                    }
+                    else
+                    {
+                        double q = -(a*b + sqrt(Disc2));
+                        mu_m = q/(b*b + c*c);
+                        mu_p = (a*a - c*c == 0.) ?
+                               0. :
+                               a*a/q - c*c/q;
+                    }
+                }
                 if(mu_p < mu_m)
                 {
-                    printerror("mu_p < mu_m. Something is wrong");
+                    printerror("mu_p < mu_m. Something is wrong 1");
+                    std::cout << std::setprecision(50)
+                    << b*b + c*c << "\n"
+                    << 2*a*b << "\n"
+                    << a*a - c*c << "\n\n"
+                    << mu_m << "\n" << mu_p << "\n\n"
+                    << (a*a - c*c)/(-(a*b + sqrt(Disc2))) << "\n\n"
+                    << (-a*b - sqrt(Disc2))/(b*b + c*c) << "\n"
+                    << (-a*b + sqrt(Disc2))/(b*b + c*c) << "\n\n"
+                    << -(a*b + sqrt(Disc2)) << "\n"
+                    << -(a*b - sqrt(Disc2)) << "\n\n"
+                    << sqrt(Disc2) << "\n";
+                    
                     return true;
                 }
 
@@ -383,8 +425,56 @@ bool DCintegrand::set_constellation(const double xx[])
             double Disc2 = c*c*(b*b + c*c - a*a);
             if(Disc2 > 0.)
             {
-                double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
-                double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+                double mu_m, mu_p;
+                
+                if( Disc2 < a*b*a*b/4. )
+                {
+                    mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
+                    mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+                }
+                else
+                {
+//The usual formula might be numerically unstable when 4AC << B^2
+//hence it is better to only use
+//the stable solution (-b -sign(b) disc) and calculate the other using 
+//Viete relation
+//See Numerical Recipes 5.6
+
+                    if(a*b < 0)
+                    {
+                        double q = -(a*b - sqrt(Disc2));
+                        mu_p = q/(b*b + c*c);
+                        mu_m = (a*a - c*c == 0.) ?
+                               0. :
+                               a*a/q - c*c/q;
+                    }
+                    else
+                    {
+                        double q = -(a*b + sqrt(Disc2));
+                        mu_m = q/(b*b + c*c);
+                        mu_p = (a*a - c*c == 0.) ?
+                               0. :
+                               a*a/q - c*c/q;
+                    }
+                }
+                
+                if(mu_p < mu_m)
+                {
+                    printerror("mu_p < mu_m. Something is wrong 2");
+                    std::cout << std::setprecision(50)
+                    << b*b + c*c << "\n"
+                    << 2*a*b << "\n"
+                    << a*a - c*c << "\n\n"
+                    << mu_m << "\n" << mu_p << "\n\n"
+                    << (a*a - c*c)/(-(a*b + sqrt(Disc2))) << "\n\n"
+                    << (-a*b - sqrt(Disc2))/(b*b + c*c) << "\n"
+                    << (-a*b + sqrt(Disc2))/(b*b + c*c) << "\n\n"
+                    << -(a*b + sqrt(Disc2)) << "\n"
+                    << -(a*b - sqrt(Disc2)) << "\n\n"
+                    << sqrt(Disc2) << "\n";
+                    
+                    return true;
+                }
                 
                 if(dbg>4)
                 {
@@ -994,7 +1084,7 @@ bool DCintegrand::set_w1()
         printerror("w1 is NaN");        
         return true;
     }
-    else if(w1 < dcp.wmin)
+    else if(w1 + dcp.wmin*W1_TOL < dcp.wmin)
     {
         if(is_negw1expected)
         {
@@ -1008,7 +1098,7 @@ bool DCintegrand::set_w1()
             printerror("w1 < wmin");
             
                         
-            std::cerr << std::setprecision(12) 
+            std::cerr << std::setprecision(15) 
                       << "w1 = " << w1 << std::endl
                       << "numerator= " << alpha_e0 * dcp.eps
                                           - dcp.w2 * alpha_e2 * dcp.eps
@@ -1017,7 +1107,7 @@ bool DCintegrand::set_w1()
                                               + alpha_01 * dcp.Om0
                                               - dcp.w2 * alpha_12 * dcp.Om0
                       << std::endl;
-            printf("  alpha_e0 = %f\n  alpha_e1 = %f\n  alpha_e2 = %f\n  alpha_01 = %f\n  alpha_02 = %f\n  alpha_12 = %f\n  Om0 = %f\n  w2 = %.12f\n",
+            printf("  alpha_e0 = %f\n  alpha_e1 = %f\n  alpha_e2 = %f\n  alpha_01 = %f\n  alpha_02 = %f\n  alpha_12 = %f\n  Om0 = %f\n  w2 = %.15f\n",
                     alpha_e0, alpha_e1, alpha_e2, alpha_01, alpha_02, alpha_12, dcp.Om0, dcp.w2);
             
             std::cerr << "\t\t\t\t\tphie= " << cst.phie << std::endl;
@@ -1032,6 +1122,39 @@ bool DCintegrand::set_w1()
                       << "  mu_02_min= " << mu_02_min << ",\t" 
                       << "mu_02_max= " << mu_02_max << ",\t"
                       << "mu_02= "     << cst.mu_02 << std::endl;
+                      
+            double a = dcp.eps*(
+                       1.
+                     - dcp.w2
+                     - dcp.wmin
+                     - dcp.beta * cst.mu_e0
+                     + dcp.wmin * dcp.beta * (
+                         cst.mu_01 * cst.mu_e0 
+                       + sqrt(1 - cst.mu_01*cst.mu_01) * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phi1 - cst.phie)
+                       )
+                   )
+                   + dcp.Om0 * (
+                     - dcp.w2 + dcp.wmin * (
+                         dcp.w2 + cst.mu_01 - 1.
+                     )
+                   );
+            double b = dcp.w2 * (
+                     dcp.eps * dcp.beta * cst.mu_e0 
+                   + dcp.Om0 * (1. - dcp.wmin * cst.mu_01)
+                   );
+            double c = dcp.w2 * (  dcp.wmin * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
+                             - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
+                            );
+                      
+            std::cerr << "\neps= " << dcp.eps << "\tbeta= " << dcp.beta  
+            << "\na= " << a
+            << "\nb= " << b                   
+            << "\nc= " << c
+                    
+            << "\n\nA= " << b*b + c*c
+            << "\nB= " << 2.*a*b
+            << "\nC= " << a*a*(1.- c*c/a/a)
+                   << std::endl;
             
             return true;
         }
@@ -1110,20 +1233,6 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         std::cerr << "Number of cores used set to 1\n";
     }
 
-    int NDIM = 5;//number of dimensions of the integral
-    int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
-    int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
-    double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
-    double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
-    int VERBOSE = std::min(std::max(vrb-2,0),3);
-    int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
-    int MINEVAL = 0;
-    int MAXEVAL = 100000000;
-//    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
-    int KEY = 0;//cuhre cubature rule set to default.
-    char STATEFILE[] = "";//don't store internal state
-    void *SPIN = NULL;//CUBA takes the trash out like a big boy.
-
     if(vrb>1)
     {
         std::cout << std::endl;
@@ -1132,26 +1241,83 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         std::cout << "w2 = " << std::fixed << std::setprecision(12) << dcpar.w2 << std::endl;
     }
 
-    Cuhre(NDIM, NCOMP, Integrand, &dcpar, NVEC,
-          EPSREL, EPSABS, VERBOSE | FLAGS,
-          MINEVAL, MAXEVAL, KEY,
-          STATEFILE, SPIN,
-          &nregions, &neval, fail, integral, err, prob);
-
-    if(*fail)
+    if(dcpar.is_cuhre)
     {
-        if(*fail == -99) return true;
-        printthickline();
-        std::cout << " ATTENTION: CUHRE fail detected\n";
-        printthickline();
+        int NDIM = 5;//number of dimensions of the integral
+        int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
+        int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
+        double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
+        double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
+        int VERBOSE = std::min(std::max(vrb-2,0),3);
+        int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
+        int MINEVAL = 0;
+        int MAXEVAL = 100000000;
+        //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
+        int KEY = 0;//cuhre cubature rule set to default.
+        char STATEFILE[] = "";//don't store internal state
+        void *SPIN = NULL;//CUBA takes the trash out like a big boy.
+
+        Cuhre(NDIM, NCOMP, Integrand, &dcpar, NVEC,
+                EPSREL, EPSABS, VERBOSE | FLAGS,
+                MINEVAL, MAXEVAL, KEY,
+                STATEFILE, SPIN,
+                &nregions, &neval, fail, integral, err, prob);
+        if(*fail)
+        {
+            if(*fail == -99) return true;
+            printthickline();
+            std::cout << " ATTENTION: CUHRE fail detected\n";
+            printthickline();
+        }
+
+        if(vrb>1)
+        {
+            printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
+                    nregions, neval, *fail);
+            printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
+                    (double)integral[0], (double)err[0], (double)prob[0]);
+        }
     }
-
-    if(vrb>1)
+    else
     {
-        printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
-               nregions, neval, *fail);
-        printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
-               (double)integral[0], (double)err[0], (double)prob[0]);
+        int NDIM = 5;//number of dimensions of the integral
+        int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
+        int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
+        double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
+        double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
+        int VERBOSE = std::min(std::max(vrb-2,0),3);
+        int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
+        int SEED = 0;//0=Sobol, !0=Pseudo-random chosen with FLAGS
+        int MINEVAL = 0;
+        int MAXEVAL = 100000000;
+        //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
+        int NNEW = 1000;
+        int NMIN = 2;
+        double FLATNESS = 25.;
+        char STATEFILE[] = "";//don't store internal state
+        void *SPIN = NULL;//CUBA takes the trash out like a big boy.
+        
+        Suave(NDIM, NCOMP, Integrand, &dcpar, NVEC,
+                EPSREL, EPSABS, VERBOSE | FLAGS, SEED,
+                MINEVAL, MAXEVAL, NNEW, NMIN, FLATNESS,
+                STATEFILE, SPIN,
+                &nregions, &neval, fail, integral, error, prob);
+        
+        if(*fail)
+        {
+            if(*fail == -99) return true;
+            printthickline();
+            std::cout << " ATTENTION: SUAVE fail detected\n";
+            printthickline();
+        }
+
+        if(vrb>1)
+        {
+            printf("SUAVE RESULT:\tnregions %d\tneval %d\tfail %d\n",
+                    nregions, neval, *fail);
+            printf("SUAVE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
+                    (double)integral[0], (double)err[0], (double)prob[0]);
+        }
     }
 
     *H_w2 = integral[0];
