@@ -30,7 +30,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:sh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:sbh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -51,6 +51,10 @@ int main(int argc, char *argv[])
                 
             case 's':
                 rp.dcpar.is_cuhre = false;
+                break;
+                
+            case 'b':
+                rp.dcpar.is_bruteforce = true;
                 break;
                 
             case 'h':
@@ -74,6 +78,7 @@ int main(int argc, char *argv[])
         printfineline();
         
         if(is_singlew2) std::cout << "Running in single w2 mode\n";
+        if(rp.dcpar.is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
         if(rp.dcpar.is_cuhre) std::cout << "Using Cuhre integration scheme\n\n";
         else std::cout << "Using Suave integration scheme\n\n";
     }

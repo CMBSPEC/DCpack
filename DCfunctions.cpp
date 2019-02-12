@@ -144,6 +144,13 @@ bool DCintegrand::set_constellation(const double xx[])
     mu_02_min = -1.;
     mu_02_max = 1.;
 
+    if(dcp.is_bruteforce)
+    {
+        is_negw1expected = true;
+        cst.mu_02 = (mu_02_max - mu_02_min) * xx[4] + mu_02_min;
+        return false;
+    }
+    
 //In case we are considering the forward region, mu_02 is constrained by the energy condition
     if(dcp.intdom == "frw")
     {
@@ -1286,26 +1293,27 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
         double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
         int VERBOSE = std::min(std::max(vrb-2,0),3);
-        int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
+        //int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
+        int FLAGS = 8;//to save statefile
         int SEED = 0;//0=Sobol, !0=Pseudo-random chosen with FLAGS
-        int MINEVAL = 0;
+        int MINEVAL = 10000000;
         int MAXEVAL = 100000000;
         //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
         int NNEW = 1000;
         int NMIN = 2;
-        double FLATNESS = 25.;
-        char STATEFILE[] = "";//don't store internal state
+        double FLATNESS = 10.;
+        char STATEFILE[] = "output/teststatefile";//don't store internal state
         void *SPIN = NULL;//CUBA takes the trash out like a big boy.
         
         Suave(NDIM, NCOMP, Integrand, &dcpar, NVEC,
                 EPSREL, EPSABS, VERBOSE | FLAGS, SEED,
                 MINEVAL, MAXEVAL, NNEW, NMIN, FLATNESS,
                 STATEFILE, SPIN,
-                &nregions, &neval, fail, integral, error, prob);
+                &nregions, &neval, fail, integral, err, prob);
         
         if(*fail)
         {
-            if(*fail == -99) return true;
+            if(*fail >= 0) return true;
             printthickline();
             std::cout << " ATTENTION: SUAVE fail detected\n";
             printthickline();

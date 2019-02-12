@@ -15,6 +15,7 @@ struct DCparams
     std::string intdom;
     
     bool is_cuhre = true;
+    bool is_bruteforce = false;
 };
 
 class runparams
@@ -30,9 +31,9 @@ class runparams
     double shy = 2.;
     
 //number of sample points to produce the plots
-    int num_points = 20;
+    int num_points = 10;
 //number of iterations to produce the plots
-    int iterations = 5;
+    int iterations = 2;
     
     bool preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern);
     
