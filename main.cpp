@@ -141,9 +141,15 @@ int main(int argc, char *argv[])
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
         double w2_min = rp.shy * rp.dcpar.wmin;
 
-//w2 is not only bounded from below: it must also not exceed the total energy 
-//of the initial system.
-        double w2_max =   1.
+//w2 is not only bounded from below: it must also not exceed w_max.
+//If w_crit < 1, w_max is given by the total energy of the initial system,
+//otherwise w_max = w_crit
+        
+        double w_crit = (1.+rp.dcpar.beta)/(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+        
+        double w2_max = (w_crit >=1.) ?
+                        w_crit :                        
+                        1.
                         + 1./sqrt(1.-rp.dcpar.beta*rp.dcpar.beta) /rp.dcpar.Om0
                         - rp.shy * rp.dcpar.wmin
                         - 1./rp.dcpar.Om0;

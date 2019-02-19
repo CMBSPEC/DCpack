@@ -7,6 +7,8 @@
 #include <fstream>
 #include <string.h>
 #include <iomanip>
+#include <tuple>
+//#include <boost/math/tools/roots.hpp>
 
 #include "setupfunctions.h"
 #include "DCfunctions.h"
@@ -85,19 +87,11 @@ DCintegrand::DCintegrand(void *userdata)
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_constellation(const double xx[])
 {
-/*    double xx[5];
-
-    xx[0] = 0.;
-    xx[1] = 0.;
-    xx[2] = 0.9;
-    xx[3] = 0.5;
-    xx[4] = 0.5;
-*/
     if(dbg>7)
     {
         for(int i = 0; i<5; i++)
         {
-            std::cout << xx[i] << "  ";
+            std::cout << "xxs= " << xx[i] << "  ";
         }
         std::cout << "\n";
     }
@@ -106,40 +100,71 @@ bool DCintegrand::set_constellation(const double xx[])
         std::cerr << "Setting boundaries and constellation\n";
     }
 
-    cst.phie = xx[0] * 2. * M_PI;
-    cst.phi1 = xx[1] * 2. * M_PI;
-//------------------------------------------
-    
-//I never touch mu_e0 boundaries. However this might very much change in the future.
-    mu_e0_min = -1.;
-    mu_e0_max =  1.;
-    
-    cst.mu_e0 = (mu_e0_max - mu_e0_min) * xx[2] + mu_e0_min;
-//------------------------------------------
+//=============================================================================
+//  SET phi1
+//=============================================================================
+    cst.phi1 = xx[0] * 2. * M_PI;
 
-//In case we are considering the forward region, mu_01 \in [-1, 1]
-    if(dcp.intdom == "frw")
+//=============================================================================
+//  SET mu_01
+//=============================================================================    
+//I never touch mu_01 boundaries. However this might very much change in the future.
+    mu_01_min = -1.;
+    mu_01_max =  1.;
+    
+    cst.mu_01 = (mu_01_max - mu_01_min) * xx[1] + mu_01_min;
+    
+//=============================================================================
+//  SET mu_e0
+//=============================================================================
+    double w_crit = (1.+dcp.beta)/(1.-dcp.beta + 2.*dcp.Om0/dcp.eps);
+    
+    if(dcp.w2 < std::min(1., w_crit))//Nothing fancy happens here
     {
-        mu_01_min = -1.;
-        mu_01_max =  1.;
+        mu_e0_min = -1.;
+        mu_e0_max =  1.;
     }
-//For the backscattering region we use a rough estimate of mu_01_min
-//    else if(dcp.intdom == "bkw")
-//    {
-//We obtained this estimate minimizing the denominator w.r.t. mu_01 BEFORE doing the alignement.
-//It is not the exact value on the boundery but rather a conservarive guess.
-//        mu_01_min =   (1. - dcp.beta) * dcp.eps / dcp.Om0 + 1. - 2. * dcp.w2;
-//        mu_01_min = std::max(-1., mu_01_min);
-//        mu_01_max = 1.;
-//    }
+    else if (dcp.w2 < std::max(1., w_crit))//I restrict the boundaries imposing positive w1_numerator
+    {
+        if(dbg>7)
+        {
+            std::cout << "setting mue max\n";
+        }
+        mu_e0_min = -1.;
+        mu_e0_max =  1.;
+        if(find_mue_limit(dcp, mu_e0_min, mu_e0_max, 4))
+        {
+            std::cerr << "find_mue_limit failed\n";
+            return true;
+        }
+        
+    }//boundary restriction
     else
     {
-        printerror("dpc.intdom is neither frw nor bkw");
-        return true;
+        if(dbg>7)
+        {
+            std::cout << "setting mue bracket\n";
+        }
+        mu_e0_min = -1.;
+        mu_e0_max =  1.;
+        if(find_mue_braket(dcp, mu_e0_min, mu_e0_max))
+        {
+            std::cerr << "find_mue_braket failed\n";
+            return true;
+        }
     }
     
-    cst.mu_01 = (mu_01_max - mu_01_min) * xx[3] + mu_01_min;
-//------------------------------------------
+    cst.mu_e0 = (mu_e0_max - mu_e0_min) * xx[2] + mu_e0_min;
+
+//=============================================================================
+//  SET mu_e0
+//=============================================================================    
+
+    cst.phie = xx[3] * 2. * M_PI;
+    
+//=============================================================================
+//  SET mu_02
+//============================================================================= 
 
     mu_02_min = -1.;
     mu_02_max = 1.;
@@ -1220,6 +1245,7 @@ void DCintegrand::set_auxiliaryvariables()
     return;
 }
 
+//---------------------------------------------------------------------------------------
 bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
                   double *probability, int *fail)
 {
@@ -1335,16 +1361,232 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     return false;
 }
 
+//---------------------------------------------------------------------------------------
+std::tuple<double, double, double> w1_mu02_a(const double mue, const DCparams dcp)
+{
+    double w1 = dcp.eps - dcp.beta*dcp.eps*mue + dcp.w2*dcp.Om0*(-1 - (dcp.beta*dcp.eps*mue + dcp.Om0)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
+  dcp.w2*dcp.eps*(-1 - (dcp.beta*mue*(dcp.beta*dcp.eps*mue + dcp.Om0))/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 
+   dcp.beta*sqrt(1 - mue*mue )*sqrt(1 - 
+     pow(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )));
+    
+    double w1p = dcp.beta*dcp.eps*(-1 - (dcp.w2*dcp.beta*dcp.eps*dcp.Om0*(dcp.beta*dcp.eps + mue*dcp.Om0))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5) + 
+   dcp.w2*(-((mue*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ))))/sqrt(1 - mue*mue )) - 
+    ( dcp.beta*dcp.beta *dcp.eps*dcp.eps*sqrt(1 - mue*mue )*(dcp.beta*dcp.eps*mue + dcp.Om0)*(dcp.beta*dcp.eps + mue*dcp.Om0))/
+     (sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2)) + 
+    (dcp.beta*dcp.eps*mue*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5) - (dcp.beta*dcp.eps*mue)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) - 
+    (dcp.beta*dcp.eps*mue + dcp.Om0)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )));
+    
+    double w1pp = 0.;
+    
+    return std::make_tuple(w1, w1p, w1pp);
+
+//     std::cout << -((dcp.w2*dcp.beta*dcp.eps*(2*Power(dcp.beta,5)*Power(dcp.eps,5)*sqrt(1 - mue*mue ) + 2*pow(dcp.Om0,4)*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
+//      sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 2*Power(dcp.beta,4)*Power(dcp.eps,4)*
+//      (2*mue*sqrt(1 - mue*mue )*dcp.Om0 + sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
+//        sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
+//      Power(dcp.beta,3)*Power(dcp.eps,3)*mue*dcp.Om0*(3*mue*sqrt(1 - mue*mue )*dcp.Om0 + 
+//       4*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
+//      dcp.beta*dcp.eps*Power(dcp.Om0,3)*(sqrt(1 - mue*mue )*dcp.Om0 + 4*mue*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
+//        sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
+//      dcp.beta*dcp.beta *dcp.eps*dcp.eps* dcp.Om0*dcp.Om0 *(2*mue*sqrt(1 - mue*mue )*dcp.Om0 + 
+//       sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 
+//       3* mue*mue *sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
+//        sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ))))/(sqrt(1 - mue*mue )*Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2.5)))
 
 
+}
 
+//---------------------------------------------------------------------------------------
+std::tuple<double, double, double> w1_mu02_b(double mue, const DCparams dcp)
+{
+    double w1 = dcp.eps - dcp.beta*dcp.eps*mue + dcp.w2*dcp.Om0*(-1 + (dcp.beta*dcp.eps*mue + dcp.Om0)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
+  dcp.w2*dcp.eps*(-1 + (dcp.beta*mue*(dcp.beta*dcp.eps*mue + dcp.Om0))/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 
+   dcp.beta*sqrt(1 - mue*mue )*sqrt(1 - 
+     pow(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )));
+    
+    double w1p = -(dcp.beta*dcp.eps) + dcp.w2*dcp.Om0*(-((dcp.beta*dcp.eps*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5)) + (dcp.beta*dcp.eps)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
+  dcp.w2*dcp.eps*(-(( dcp.beta*dcp.beta *dcp.eps*mue*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5)) + 
+   ( dcp.beta*dcp.beta *dcp.eps*mue)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + (dcp.beta*(dcp.beta*dcp.eps*mue + dcp.Om0))/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 
+   (dcp.beta*sqrt(1 - mue*mue )*((2*dcp.beta*dcp.eps*dcp.Om0*pow(dcp.beta*dcp.eps*mue + dcp.Om0,2))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2) - 
+      (2*dcp.beta*dcp.eps*(dcp.beta*dcp.eps*mue + dcp.Om0))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/(2.*sqrt(1 - pow(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ))) - 
+   (dcp.beta*mue*sqrt(1 - pow(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/sqrt(1 - mue*mue ));
+    
+    double w1pp = 0.;
+    
+    return std::make_tuple(w1, w1p, w1pp);
 
+// dcp.w2*dcp.Om0*((3* dcp.beta*dcp.beta *dcp.eps*dcp.eps* dcp.Om0*dcp.Om0 *(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2.5) - 
+//    (2* dcp.beta*dcp.beta *dcp.eps*dcp.eps*dcp.Om0)/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5)) + 
+//   dcp.w2*dcp.eps*((3*Power(dcp.beta,3)*dcp.eps*dcp.eps*mue* dcp.Om0*dcp.Om0 *(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2.5) - 
+//    (2*Power(dcp.beta,3)*dcp.eps*dcp.eps*mue*dcp.Om0)/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5) - 
+//    (2* dcp.beta*dcp.beta *dcp.eps*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5) + (2* dcp.beta*dcp.beta *dcp.eps)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) - 
+//    (dcp.beta*sqrt(1 - mue*mue )*Power((2*dcp.beta*dcp.eps*dcp.Om0*Power(dcp.beta*dcp.eps*mue + dcp.Om0,2))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2) - 
+//       (2*dcp.beta*dcp.eps*(dcp.beta*dcp.eps*mue + dcp.Om0))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ),2))/
+//     (4.*Power(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ),1.5)) + 
+//    (dcp.beta*sqrt(1 - mue*mue )*((-8* dcp.beta*dcp.beta *dcp.eps*dcp.eps* dcp.Om0*dcp.Om0 *Power(dcp.beta*dcp.eps*mue + dcp.Om0,2))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,3) + 
+//       (8* dcp.beta*dcp.beta *dcp.eps*dcp.eps*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2) - 
+//       (2* dcp.beta*dcp.beta *dcp.eps*dcp.eps)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/(2.*sqrt(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))\
+//     - (dcp.beta*mue*((2*dcp.beta*dcp.eps*dcp.Om0*Power(dcp.beta*dcp.eps*mue + dcp.Om0,2))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2) - 
+//       (2*dcp.beta*dcp.eps*(dcp.beta*dcp.eps*mue + dcp.Om0))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/
+//     (sqrt(1 - mue*mue )*sqrt(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ))) - 
+//    (dcp.beta* mue*mue *sqrt(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/Power(1 - mue*mue ,1.5) - 
+//    (dcp.beta*sqrt(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/sqrt(1 - mue*mue ))
+}
 
+//---------------------------------------------------------------------------------------
+bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg, int iterations)
+{
+    double proposed_mue = mue_neg;
+    
+    std::tuple<double, double, double> w1_a, w1_b;
+    
+    for(int i=0; i<iterations; i++)
+    {
+        if(dbg>7)
+        {
+            std::cout << "i= " << i << "\tproposed_mue= " << proposed_mue;
+        }
+        w1_a = w1_mu02_a(proposed_mue, dcp);
+        w1_b = w1_mu02_b(proposed_mue, dcp);
+        
+        if(std::get<0>(w1_a) >= 0. || std::get<0>(w1_b) >= 0.)//move positive braket
+        {
+            mue_pos = proposed_mue;
+            if(dbg>7)
+            {
+                std::cout << "\tmue_pos updated = " << mue_pos << std::endl;
+            }
+        }
+        else//move negative braket
+        {
+            mue_neg = proposed_mue;
+            if(dbg>7)
+            {
+                std::cout << "\tmue_neg updated = " << mue_neg << std::endl;
+            }
+        }
+        
+        double test_1 = proposed_mue - std::get<0>(w1_a)/std::get<1>(w1_a);
+        double test_2 = proposed_mue - std::get<0>(w1_b)/std::get<1>(w1_b);
+        
+        if(dbg>7)
+        {
+            std::cout << "test1 " << test_1 << "\ttest_2 " << test_2 << std::endl;
+        }
+    
+        if(std::min(mue_neg, mue_pos) < test_1 && test_1 < std::max(mue_neg, mue_pos))
+        {
+            if(std::min(mue_neg, mue_pos) < test_2 && test_2 < std::max(mue_neg, mue_pos))
+            {
+                proposed_mue = (mue_neg < mue_pos) ?
+                                std::min(test_1, test_2) :
+                                std::max(test_1, test_2);
+            }
+            else
+            {
+                proposed_mue = test_1;
+            }
+        }
+        else
+        {
+            if(std::min(mue_neg, mue_pos) < test_2 && test_2 < std::max(mue_neg, mue_pos))
+            {
+                proposed_mue = test_2;
+            }
+            else
+            {
+                proposed_mue = 0.5*(mue_neg + mue_pos);
+            }
+        }
+        
+        if(dbg>7)
+        {
+            std::cout << std::min(mue_neg, mue_pos) << "\t" << proposed_mue << "\t" << std::max(mue_neg, mue_pos) << "\n";
+        }
+    }
+    
+    return false;
+}
 
+//---------------------------------------------------------------------------------------
+bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r)
+{  
+    std::tuple<double, double, double> w1_a_l, w1_b_l, w1_a_r, w1_b_r, w1_a_m, w1_b_m;
 
-
-
-
+//     w1_a_l = w1_mu02_a(mue_l, dcp);
+//     w1_b_l = w1_mu02_b(mue_l, dcp);
+//     w1_a_r = w1_mu02_a(mue_r, dcp);
+//     w1_b_r = w1_mu02_b(mue_r, dcp);
+    
+    double mue_m_a, mue_m_b;
+    double mue_l_a = mue_l, mue_l_b = mue_l;
+    double mue_r_a = mue_r, mue_r_b = mue_r;
+    
+    int counter;
+    
+    for(counter = 0; counter < 10; counter ++)
+    {
+        mue_m_a = 0.5*(mue_l_a + mue_r_a);
+        mue_m_b = 0.5*(mue_l_b + mue_r_b);
+        
+        w1_a_m = w1_mu02_a(mue_m_a, dcp);
+        w1_b_m = w1_mu02_b(mue_m_b, dcp);
+        
+        if(std::get<0>(w1_a_m) > 0.)
+        {
+            mue_l = mue_l_a;
+            mue_r = mue_r_a;
+            
+            break;
+        }
+        else if(std::get<0>(w1_b_m) > 0.)
+        {
+            mue_l = mue_l_b;
+            mue_r = mue_r_b;
+            
+            mue_m_a = mue_m_b;
+            
+            break;
+        }
+        
+        if(std::get<1>(w1_a_m) > 0.) mue_l_a = mue_m_a;
+        else mue_r_a = mue_m_a;
+        
+        if(std::get<1>(w1_b_m) > 0.) mue_l_b = mue_m_b;
+        else mue_r_b = mue_m_b;
+    }
+        
+    
+    if(counter > 10)
+    {
+        std::cerr << "too many iterations\nw2= " << dcp.w2 << std::endl;
+        return true;
+    }    
+    
+    if(counter < 4)
+    {
+        if(dbg>7)
+        {
+            std::cout << "----left----\n";
+        }
+        if(find_mue_limit(dcp, mue_m_a, mue_l, 4-counter))
+        {
+            std::cerr << "find_mue_limit left failed\n";
+            return true;
+        }
+        if(dbg>7)
+        {
+            std::cout << "\n----right----\n";
+        }
+        if(find_mue_limit(dcp, mue_m_a, mue_r, 4-counter))
+        {
+            std::cerr << "find_mue_limit left failed\n";
+            return true;
+        }
+    }
+    
+    return false;
+}
 
 
 

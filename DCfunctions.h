@@ -67,7 +67,11 @@ class DCintegrand
 
 bool DCintegrator(DCparams, double *, double *, double *, int *);
 
+std::tuple<double, double, double> w1_mu02_a(const double mue, const DCparams dcp);
+std::tuple<double, double, double> w1_mu02_b(const double mue, const DCparams dcp);
 
+bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg, int iterations);
+bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r);
 
 
 #endif
