@@ -52,6 +52,9 @@ class DCintegrand
     double w1;
     bool set_w1();
     
+    double phie_min;
+    double phie_max;
+    
     double mu_e0_min;
     double mu_e0_max;
     double mu_01_min;
@@ -67,11 +70,18 @@ class DCintegrand
 
 bool DCintegrator(DCparams, double *, double *, double *, int *);
 
-std::tuple<double, double, double> w1_mu02_a(const double mue, const DCparams dcp);
-std::tuple<double, double, double> w1_mu02_b(const double mue, const DCparams dcp);
+std::tuple<double, double> w1_mu02_a(const double mue, const DCparams dcp);
+std::tuple<double, double> w1_mu02_b(const double mue, const DCparams dcp);
 
-bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg, int iterations);
+double w1_mu02_a(const double phie, const DCparams dcp, const double mue);
+double w1_mu02_b(const double phie, const DCparams dcp, const double mue);
+
+bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg);
 bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r);
+
+bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, double phie_neg_val);
+
+double Power(double base, double exp);
 
 
 #endif

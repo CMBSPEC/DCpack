@@ -255,7 +255,7 @@ int main(int argc, char *argv[])
                << "\n#   beta = " << rp.dcpar.beta
                << "\n#   Om0  = " << rp.dcpar.Om0
                << "\n#   wmin = " << rp.dcpar.wmin
-               << "\n#\n# 1:w_2\t\t\t2:w_2*H(w_2)\t3:error\t\t\t4:probability\t5:fail\n#\n";    
+               << "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t3:error\t\t4:probability\t5:fail\n#\n";    
     
     for(int i = 0; i < v_w2.size(); i++)
     {
