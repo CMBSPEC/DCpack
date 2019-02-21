@@ -140,6 +140,11 @@ bool DCintegrand::set_constellation(const double xx[])
             std::cerr << "find_mue_limit failed\n";
             return true;
         }
+        if(mu_e0_max < mu_e0_min)
+        {
+            std::cerr << "Wrong mue_max\n";
+            return true;
+        }
         
     }//boundary restriction
     else
@@ -155,6 +160,11 @@ bool DCintegrand::set_constellation(const double xx[])
             std::cerr << "find_mue_braket failed\n";
             return true;
         }
+        if(mu_e0_max < mu_e0_min)
+        {
+            std::cerr << "Inverted bracket\n";
+            return true;
+        }
     }
     
     cst.mu_e0 = (mu_e0_max - mu_e0_min) * xx[2] + mu_e0_min;
@@ -166,26 +176,27 @@ bool DCintegrand::set_constellation(const double xx[])
     phie_min = 0.;
     phie_max = M_PI;
     
-    if(std::max(w1_mu02_a(phie_min, dcp, cst.mu_e0),
-                w1_mu02_b(phie_min, dcp, cst.mu_e0)
-               ) <= 0.
-      )
+    if(fabs(cst.mu_e0) != 1.)
     {
-        std::cerr << "phie = 0 is excluded, this is awkward\n";
-        return true;
-    }
-    
-    double phie_max_val = std::max(w1_mu02_a(phie_max, dcp, cst.mu_e0),
-                w1_mu02_b(phie_max, dcp, cst.mu_e0)
-               );
-    
-    if(phie_max_val < 0.)//I have to find the new max, otherwise all azimuthal angles are allowed
-    {
-        if(find_phie_limit(dcp, cst.mu_e0, phie_max, phie_max_val))
+        if(std::max(w1_mu02_a(phie_min, dcp, cst.mu_e0),
+                    w1_mu02_b(phie_min, dcp, cst.mu_e0)
+                ) > 0.
+          )
         {
-            std::cerr << "find_phie_limit failed\n";
-            return true;
-        }
+            double phie_max_val = std::max(w1_mu02_a(phie_max, dcp, cst.mu_e0),
+                        w1_mu02_b(phie_max, dcp, cst.mu_e0)
+                    );
+            
+            if(phie_max_val < 0.)//I have to find the new max, otherwise all azimuthal angles are allowed
+            {
+                if(find_phie_limit(dcp, cst.mu_e0, phie_max, phie_max_val))
+                {
+                    std::cerr << "find_phie_limit failed\n";
+                    return true;
+                }
+            }
+
+        }//else I leave the dirty work to mue
     }
     
     cst.phie = (phie_max - phie_min) * xx[3] + phie_min;

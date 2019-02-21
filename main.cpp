@@ -148,13 +148,14 @@ int main(int argc, char *argv[])
         double w_crit = (1.+rp.dcpar.beta)/(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
         
         double w2_max = (w_crit >=1.) ?
-                        w_crit :                        
+                        w_crit - rp.shy * rp.dcpar.wmin:                        
                         1.
                         + 1./sqrt(1.-rp.dcpar.beta*rp.dcpar.beta) /rp.dcpar.Om0
                         - rp.shy * rp.dcpar.wmin
                         - 1./rp.dcpar.Om0;
     
-        for(int i=0; i< rp.num_points; i++)
+         for(int i=0; i< rp.num_points; i++)
+//        for(int i=rp.num_points -1; i>= 0; i--)
         {
             double w2 = (w2_max - w2_min)/(double(rp.num_points) - 1.) * double(i) 
                         + w2_min;
