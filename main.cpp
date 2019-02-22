@@ -163,7 +163,6 @@ int main(int argc, char *argv[])
                       << "\nw_max_constellations = " << w_max_constellations
                       << "\nw_max_energy = " << w_max_energy
                       << "\nHence w2_min = " << w2_min << "\t" << w2_max << std::endl;
-            printfineline();
         }
     
          for(int i=0; i< rp.num_points; i++)

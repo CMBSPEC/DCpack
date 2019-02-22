@@ -15,7 +15,7 @@
 
 //#define W1_TOL 1.e-5
 #define W1_CORRECTION 1.e-10
-#define TOLERANCE 1.e-2
+#define TOLERANCE 5.e-4
 #define MAXITERATIONS 100
 #define WMINSLACK 0.999
 
