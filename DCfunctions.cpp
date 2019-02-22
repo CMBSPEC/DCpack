@@ -17,6 +17,7 @@
 #define W1_CORRECTION 1.e-10
 #define TOLERANCE 1.e-2
 #define MAXITERATIONS 100
+#define WMINSLACK 0.999
 
 #if REALSIZE == 16
 #include "cubaq.h"
@@ -367,8 +368,10 @@ bool DCintegrand::set_constellation(const double xx[])
 
                 if( Disc2 < a*b*a*b/4. )
                 {
-                    mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c) - W1_CORRECTION;
-                    mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c) + W1_CORRECTION;
+//                     mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c) - W1_CORRECTION;
+//                     mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c) + W1_CORRECTION;
+                    mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
+                    mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
                 }
                 else
                 {
@@ -882,6 +885,18 @@ bool DCintegrand::set_constellation(const double xx[])
     if(mu_02_max < mu_02_min)
     {
         printerror("mu_02_max < mu_02_min");
+        std::cout << std::setprecision(15) << "w2 = " << dcp.w2 << std::endl;
+        std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+        std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                  << "mu_e0_max= " << mu_e0_max << ",\t"
+                  << "mu_e0= "     << cst.mu_e0 << std::endl;
+        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                  << "mu_01_max= " << mu_01_max << ",\t"
+                  << "mu_01= "     << cst.mu_01 << std::endl;
+        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                  << "mu_02_max= " << mu_02_max << ",\t"
+                  << "mu_02= "     << cst.mu_02 << std::endl;
         return true;
     }
 
@@ -1153,7 +1168,7 @@ bool DCintegrand::set_w1()
         printerror("w1 is NaN");        
         return true;
     }
-    else if(w1 < dcp.wmin)
+    else if(w1 < dcp.wmin * WMINSLACK)
     {
         if(is_negw1expected)
         {
@@ -1227,6 +1242,10 @@ bool DCintegrand::set_w1()
             
             return true;
         }
+    }
+    else if(w1 < dcp.wmin)
+    {
+        theta_H = false;
     }
     else if(w1 >= w1_max)
 //it might happen that w1 is not negative outside the boundary, but rather too big.

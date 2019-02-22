@@ -112,6 +112,7 @@ int main(int argc, char *argv[])
         
         printthickline();
         std::cout << "Now computing the integrals\n";
+        printfineline();
     }
     
     
@@ -145,14 +146,25 @@ int main(int argc, char *argv[])
 //If w_crit < 1, w_max is given by the total energy of the initial system,
 //otherwise w_max = w_crit
         
-        double w_crit = (1.+rp.dcpar.beta)/(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+        double w_max_constellations = (1.+rp.dcpar.beta)
+                                       /(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+                                       
+        double w_max_energy =   1. + rp.dcpar.eps /rp.dcpar.Om0 - 1./rp.dcpar.Om0;
         
-        double w2_max = (w_crit >=1.) ?
-                        w_crit - rp.shy * rp.dcpar.wmin:                        
-                        1.
-                        + 1./sqrt(1.-rp.dcpar.beta*rp.dcpar.beta) /rp.dcpar.Om0
-                        - rp.shy * rp.dcpar.wmin
-                        - 1./rp.dcpar.Om0;
+        double w_crit = 0.5*(  1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
+        
+        double w2_max = (w_crit < 1.) ?
+                        w_max_energy         - rp.shy * rp.dcpar.wmin :
+                        w_max_constellations - rp.shy * rp.dcpar.wmin;
+                        
+        if(vrb>0)
+        {
+            std::cout << "w_crit = " << w_crit
+                      << "\nw_max_constellations = " << w_max_constellations
+                      << "\nw_max_energy = " << w_max_energy
+                      << "\nHence w2_min = " << w2_min << "\t" << w2_max << std::endl;
+            printfineline();
+        }
     
          for(int i=0; i< rp.num_points; i++)
 //        for(int i=rp.num_points -1; i>= 0; i--)
@@ -272,6 +284,7 @@ int main(int argc, char *argv[])
     if(vrb>0)
     {
         printthickline();
+        std::cout << "\n\n";
     }
 
     return 0;
