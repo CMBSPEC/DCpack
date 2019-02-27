@@ -112,6 +112,7 @@ int main(int argc, char *argv[])
         
         printthickline();
         std::cout << "Now computing the integrals\n";
+        printfineline();
     }
     
     
@@ -141,14 +142,31 @@ int main(int argc, char *argv[])
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
         double w2_min = rp.shy * rp.dcpar.wmin;
 
-//w2 is not only bounded from below: it must also not exceed the total energy 
-//of the initial system.
-        double w2_max =   1.
-                        + 1./sqrt(1.-rp.dcpar.beta*rp.dcpar.beta) /rp.dcpar.Om0
-                        - rp.shy * rp.dcpar.wmin
-                        - 1./rp.dcpar.Om0;
+//w2 is not only bounded from below: it must also not exceed w_max.
+//If w_crit < 1, w_max is given by the total energy of the initial system,
+//otherwise w_max = w_crit
+        
+        double w_max_constellations = (1.+rp.dcpar.beta)
+                                       /(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+                                       
+        double w_max_energy =   1. + rp.dcpar.eps /rp.dcpar.Om0 - 1./rp.dcpar.Om0;
+        
+        double w_crit = 0.5*(  1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
+        
+        double w2_max = (w_crit < 1.) ?
+                        w_max_energy         - rp.shy * rp.dcpar.wmin :
+                        w_max_constellations - rp.shy * rp.dcpar.wmin;
+                        
+        if(vrb>0)
+        {
+            std::cout << "w_crit = " << w_crit
+                      << "\nw_max_constellations = " << w_max_constellations
+                      << "\nw_max_energy = " << w_max_energy
+                      << "\nHence w2_min = " << w2_min << "\t" << w2_max << std::endl;
+        }
     
-        for(int i=0; i< rp.num_points; i++)
+         for(int i=0; i< rp.num_points; i++)
+//        for(int i=rp.num_points -1; i>= 0; i--)
         {
             double w2 = (w2_max - w2_min)/(double(rp.num_points) - 1.) * double(i) 
                         + w2_min;
@@ -249,7 +267,7 @@ int main(int argc, char *argv[])
                << "\n#   beta = " << rp.dcpar.beta
                << "\n#   Om0  = " << rp.dcpar.Om0
                << "\n#   wmin = " << rp.dcpar.wmin
-               << "\n#\n# 1:w_2\t\t\t2:w_2*H(w_2)\t3:error\t\t\t4:probability\t5:fail\n#\n";    
+               << "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t3:error\t\t4:probability\t5:fail\n#\n";    
     
     for(int i = 0; i < v_w2.size(); i++)
     {
@@ -265,6 +283,7 @@ int main(int argc, char *argv[])
     if(vrb>0)
     {
         printthickline();
+        std::cout << "\n\n";
     }
 
     return 0;
