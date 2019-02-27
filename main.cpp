@@ -30,7 +30,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:sbh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:sbmh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -57,12 +57,18 @@ int main(int argc, char *argv[])
                 rp.dcpar.is_bruteforce = true;
                 break;
                 
+            case 'm':
+                rp.dcpar.n_moment = atoi(optarg);
+                break;
+                
             case 'h':
                 std::cout << "Calculates DC scattering emissivity (a.k.a. single photon kernel).\n"
                           << "Usage: DCcalc [OPTIONS]\n"
                           << "  -f <file> \tParameter file name\n"
                           << "  -w \t\tIntegrates the emissivity for a single w2 value\n"
                           << "  -s \t\tUse Suave integration routine (default= Cuhre)\n"
+                          << "  -b \t\tUse is_bruteforce mu_02 domain (UNRELIABLE RESULTS)\n"
+                          << "  -m <int>  \tCalculates n-th energy moment\n"
                           << "  -d <int>  \tDebug level\n"
                           << "  -v <int>  \tVerbosity level\n"
                           << "  -h\t\tShow this help text and exit\n";

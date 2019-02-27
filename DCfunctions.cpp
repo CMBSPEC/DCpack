@@ -216,52 +216,86 @@ bool DCintegrand::set_constellation(const double xx[])
         return false;
     }
 
-//In case we are considering the forward region, mu_02 is constrained by the energy condition
-    if(dcp.intdom == "frw")
+    if(dbg>3)
     {
+        std::cerr << "inside frw condition\n";
+    }
 
-        if(dbg>3)
-        {
-            std::cerr << "inside frw condition\n";
-        }
+    double a = dcp.eps*(
+                    1.
+                    - dcp.w2
+                    - dcp.wmin
+                    - dcp.beta * cst.mu_e0
+                    + dcp.wmin * dcp.beta * (
+                        cst.mu_01 * cst.mu_e0 
+                    + sqrt(1 - cst.mu_01*cst.mu_01) * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phi1 - cst.phie)
+                    )
+                )
+                + dcp.Om0 * (
+                    - dcp.w2 + dcp.wmin * (
+                        dcp.w2 + cst.mu_01 - 1.
+                    )
+                );
 
-        double a = dcp.eps*(
-                       1.
-                     - dcp.w2
-                     - dcp.wmin
-                     - dcp.beta * cst.mu_e0
-                     + dcp.wmin * dcp.beta * (
-                         cst.mu_01 * cst.mu_e0 
-                       + sqrt(1 - cst.mu_01*cst.mu_01) * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phi1 - cst.phie)
-                       )
-                   )
-                   + dcp.Om0 * (
-                     - dcp.w2 + dcp.wmin * (
-                         dcp.w2 + cst.mu_01 - 1.
-                     )
-                   );
+    double b = dcp.w2 * (
+                    dcp.eps * dcp.beta * cst.mu_e0 
+                + dcp.Om0 * (1. - dcp.wmin * cst.mu_01)
+                );
 
-        double b = dcp.w2 * (
-                     dcp.eps * dcp.beta * cst.mu_e0 
-                   + dcp.Om0 * (1. - dcp.wmin * cst.mu_01)
-                   );
-
-        double c = dcp.w2 * (  dcp.wmin * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
-                             - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
-                            );
+    double c = dcp.w2 * (  dcp.wmin * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
+                            - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
+                        );
 
 //if c==0. then a + b mu >= 0 
-        if(c==0. && b>0)
+    if(c==0. && b>0)
+    {
+        mu_02_min = std::max(-1., -a/b);
+    }
+    else if(c==0. && b<0)
+    {
+        mu_02_max = std::min(1., -a/b);
+    }
+    else if(c==0. && b==0.)
+    {
+        if(a<0)//no valid points
         {
-            mu_02_min = std::max(-1., -a/b);
+            mu_02_min = mu_02_max = 32.;
+            //they are set to a strange number for debugging purposes
+
+            if(vrb>6)
+            {
+                std::cout << "Boundaries and constellation have been determined\n";
+                std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+                std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+                std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                            << "mu_e0_max= " << mu_e0_max << ",\t"
+                            << "mu_e0= "     << cst.mu_e0 << std::endl;
+                std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                            << "mu_01_max= " << mu_01_max << ",\t"
+                            << "mu_01= "     << cst.mu_01 << std::endl;
+                std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                            << "mu_02_max= " << mu_02_max << ",\t"
+                            << "mu_02= "     << cst.mu_02 << std::endl;
+            }
+
+            return false;
         }
-        else if(c==0. && b<0)
+    }
+//else (g(x)= a + b mu) > (f(x) = sqrt(1+mu^2))
+    else if(c>0)
+    {
+        if(dbg>3)
         {
-            mu_02_max = std::min(1., -a/b);
+            std::cerr << "    inside c>0 condition\n";
+            std::cerr << "    initial mu_02_min = " << mu_02_min 
+                        << ", mu_02_max = " << mu_02_max << std::endl;
         }
-        else if(c==0. && b==0.)
+//I start imposing that g(x)>0;
+        if(b>0) mu_02_min = std::max(-1., -a/b);
+        else if(b<0) mu_02_max = std::min( 1., -a/b);
+        else //b==0
         {
-            if(a<0)//no valid points
+            if(a<0.)//no valid points
             {
                 mu_02_min = mu_02_max = 32.;
                 //they are set to a strange number for debugging purposes
@@ -272,609 +306,308 @@ bool DCintegrand::set_constellation(const double xx[])
                     std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
                     std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
                     std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                              << "mu_e0_max= " << mu_e0_max << ",\t"
-                              << "mu_e0= "     << cst.mu_e0 << std::endl;
+                                << "mu_e0_max= " << mu_e0_max << ",\t"
+                                << "mu_e0= "     << cst.mu_e0 << std::endl;
                     std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                              << "mu_01_max= " << mu_01_max << ",\t"
-                              << "mu_01= "     << cst.mu_01 << std::endl;
+                                << "mu_01_max= " << mu_01_max << ",\t"
+                                << "mu_01= "     << cst.mu_01 << std::endl;
                     std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                              << "mu_02_max= " << mu_02_max << ",\t"
-                              << "mu_02= "     << cst.mu_02 << std::endl;
+                                << "mu_02_max= " << mu_02_max << ",\t"
+                                << "mu_02= "     << cst.mu_02 << std::endl;
                 }
 
                 return false;
             }
         }
-//else (g(x)= a + b mu) > (f(x) = sqrt(1+mu^2))
-        else if(c>0)
+        
+        if(dbg>4)
+            {
+                std::cerr << "    initial mu_02_min = " << mu_02_min 
+                    << ", mu_02_max = " << mu_02_max << std::endl;
+            }
+        
+        if(mu_02_max <= -(1. - 1.e-12) || mu_02_min >= (1. - 1.e-12))
+        {
+            //no valid points
+            mu_02_min = mu_02_max = 32.;
+            //they are set to a strange number for debugging purposes
+            
+            if(vrb>6)
+            {
+                std::cout << "Boundaries and constellation have been determined\n";
+                std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+                std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+                std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                            << "mu_e0_max= " << mu_e0_max << ",\t"
+                            << "mu_e0= "     << cst.mu_e0 << std::endl;
+                std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                            << "mu_01_max= " << mu_01_max << ",\t"
+                            << "mu_01= "     << cst.mu_01 << std::endl;
+                std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                            << "mu_02_max= " << mu_02_max << ",\t"
+                            << "mu_02= "     << cst.mu_02 << std::endl;
+            }
+
+            return false;
+        }
+//if Discriminant <= 0 this is the only condition.
+//otherwise I have to intersect that with the parabola outer legs
+        double Disc2 = c*c*(b*b + c*c - a*a);
+        if(Disc2 > 0.)
         {
             if(dbg>3)
             {
-                std::cerr << "    inside c>0 condition\n";
-                std::cerr << "    initial mu_02_min = " << mu_02_min 
-                          << ", mu_02_max = " << mu_02_max << std::endl;
+                std::cerr << "    inside Disc2 > 0. condition\n";
             }
-//I start imposing that g(x)>0;
-            if(b>0) mu_02_min = std::max(-1., -a/b);
-            else if(b<0) mu_02_max = std::min( 1., -a/b);
-            else //b==0
+
+            double mu_m, mu_p;
+
+            if( Disc2 < a*b*a*b/4. )
             {
-                if(a<0.)//no valid points
-                {
-                    mu_02_min = mu_02_max = 32.;
-                    //they are set to a strange number for debugging purposes
-
-                    if(vrb>6)
-                    {
-                        std::cout << "Boundaries and constellation have been determined\n";
-                        std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-                        std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-                        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                                  << "mu_e0_max= " << mu_e0_max << ",\t"
-                                  << "mu_e0= "     << cst.mu_e0 << std::endl;
-                        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                                  << "mu_01_max= " << mu_01_max << ",\t"
-                                  << "mu_01= "     << cst.mu_01 << std::endl;
-                        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                                  << "mu_02_max= " << mu_02_max << ",\t"
-                                  << "mu_02= "     << cst.mu_02 << std::endl;
-                    }
-
-                    return false;
-                }
-            }
-            
-            if(dbg>4)
-                {
-                    std::cerr << "    initial mu_02_min = " << mu_02_min 
-                        << ", mu_02_max = " << mu_02_max << std::endl;
-                }
-            
-            if(mu_02_max <= -(1. - 1.e-12) || mu_02_min >= (1. - 1.e-12))
-            {
-                //no valid points
-                mu_02_min = mu_02_max = 32.;
-                //they are set to a strange number for debugging purposes
-                
-                if(vrb>6)
-                {
-                    std::cout << "Boundaries and constellation have been determined\n";
-                    std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-                    std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-                    std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                              << "mu_e0_max= " << mu_e0_max << ",\t"
-                              << "mu_e0= "     << cst.mu_e0 << std::endl;
-                    std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                              << "mu_01_max= " << mu_01_max << ",\t"
-                              << "mu_01= "     << cst.mu_01 << std::endl;
-                    std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                              << "mu_02_max= " << mu_02_max << ",\t"
-                              << "mu_02= "     << cst.mu_02 << std::endl;
-                }
-
-                return false;
-            }
-//if Discriminant <= 0 this is the only condition.
-//otherwise I have to intersect that with the parabola outer legs
-            double Disc2 = c*c*(b*b + c*c - a*a);
-            if(Disc2 > 0.)
-            {
-                if(dbg>3)
-                {
-                    std::cerr << "    inside Disc2 > 0. condition\n";
-                }
-
-                double mu_m, mu_p;
-
-                if( Disc2 < a*b*a*b/4. )
-                {
 //                     mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c) - W1_CORRECTION;
 //                     mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c) + W1_CORRECTION;
-                    mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
-                    mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
-                }
-                else
-                {
+                mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
+                mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
+            }
+            else
+            {
 //Since the discriminant is positive I can calculate the two solutions
 //The usual formula might be numerically unstable when 4AC << B^2
 //hence it is better to only use
 //the stable solution (-b -sign(b) disc) and calculate the other using 
 //Viete relation
 //See Numerical Recipes 5.6
-                    if(a*b < 0)
-                    {
-                        double q = -(a*b - sqrt(Disc2));
-                        mu_p = q/(b*b + c*c);
-                        mu_m = (a*a - c*c == 0.) ?
-                               0. :
-                               a*a/q - c*c/q;
-                    }
-                    else
-                    {
-                        double q = -(a*b + sqrt(Disc2));
-                        mu_m = q/(b*b + c*c);
-                        mu_p = (a*a - c*c == 0.) ?
-                               0. :
-                               a*a/q - c*c/q;
-                    }
-                }
-                if(mu_p < mu_m)
+                if(a*b < 0)
                 {
-                    printerror("mu_p < mu_m. Something is wrong 1");
-                    std::cout << std::setprecision(50)
-                    << b*b + c*c << "\n"
-                    << 2*a*b << "\n"
-                    << a*a - c*c << "\n\n"
-                    << mu_m << "\n" << mu_p << "\n\n"
-                    << (a*a - c*c)/(-(a*b + sqrt(Disc2))) << "\n\n"
-                    << (-a*b - sqrt(Disc2))/(b*b + c*c) << "\n"
-                    << (-a*b + sqrt(Disc2))/(b*b + c*c) << "\n\n"
-                    << -(a*b + sqrt(Disc2)) << "\n"
-                    << -(a*b - sqrt(Disc2)) << "\n\n"
-                    << sqrt(Disc2) << "\n";
-                    
-                    return true;
+                    double q = -(a*b - sqrt(Disc2));
+                    mu_p = q/(b*b + c*c);
+                    mu_m = (a*a - c*c == 0.) ?
+                            0. :
+                            a*a/q - c*c/q;
                 }
+                else
+                {
+                    double q = -(a*b + sqrt(Disc2));
+                    mu_m = q/(b*b + c*c);
+                    mu_p = (a*a - c*c == 0.) ?
+                            0. :
+                            a*a/q - c*c/q;
+                }
+            }
+            if(mu_p < mu_m)
+            {
+                printerror("mu_p < mu_m. Something is wrong 1");
+                std::cout << std::setprecision(50)
+                << b*b + c*c << "\n"
+                << 2*a*b << "\n"
+                << a*a - c*c << "\n\n"
+                << mu_m << "\n" << mu_p << "\n\n"
+                << (a*a - c*c)/(-(a*b + sqrt(Disc2))) << "\n\n"
+                << (-a*b - sqrt(Disc2))/(b*b + c*c) << "\n"
+                << (-a*b + sqrt(Disc2))/(b*b + c*c) << "\n\n"
+                << -(a*b + sqrt(Disc2)) << "\n"
+                << -(a*b - sqrt(Disc2)) << "\n\n"
+                << sqrt(Disc2) << "\n";
+                
+                return true;
+            }
 
 //Now I check if these boundaries are relevant
 //if mu_p is less or equal then mu_02_min there are no extra conditions
 //therefore I start from mu_02_min < mu_p < mu_02_max
-                if(mu_02_min < mu_p && mu_p < mu_02_max)
+            if(mu_02_min < mu_p && mu_p < mu_02_max)
+            {
+                if(mu_m < mu_02_min)
                 {
-                    if(mu_m < mu_02_min)
-                    {
 //the intersection is the outer right leg of the parabola
-                        mu_02_min = mu_p;
-                    }
-                    else
-                    {
+                    mu_02_min = mu_p;
+                }
+                else
+                {
 //This is a special case, in which the mu_02 domain is split in two parts.
 //We consider only the outermost points as boundaries, and remove the inner ones
 //using a Heaviside theta.
 //To prevents unexpected instance of negative energies we raise a flag to signal
 //that the use of the Heaviside theta is expected and only in this case
 // it should not rise an error
-                        is_negw1expected = true;
-                    }
+                    is_negw1expected = true;
                 }
-                else if(mu_02_max <= mu_p)
+            }
+            else if(mu_02_max <= mu_p)
+            {
+                if(mu_m < mu_02_max)
                 {
-                    if(mu_m < mu_02_max)
-                    {
 //the intersection is the outer left leg of the parabola
-                        mu_02_max = mu_m;
-                    }
+                    mu_02_max = mu_m;
+                }
 //if mu_m is greater or equal then mu_02_max there are no extra conditions
-                }
-            }//if Disc > 0.
-            
-            if(mu_02_max <= -(1. - 1.e-12) || mu_02_min >= (1. - 1.e-12))
-            {
-                //no valid points
-                mu_02_min = mu_02_max = 16.;
-                //they are set to a strange number for debugging purposes
-
-                if(vrb>6)
-                {
-                    std::cout << "Boundaries and constellation have been determined\n";
-                    std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-                    std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-                    std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                              << "mu_e0_max= " << mu_e0_max << ",\t"
-                              << "mu_e0= "     << cst.mu_e0 << std::endl;
-                    std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                              << "mu_01_max= " << mu_01_max << ",\t"
-                              << "mu_01= "     << cst.mu_01 << std::endl;
-                    std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                              << "mu_02_max= " << mu_02_max << ",\t"
-                              << "mu_02= "     << cst.mu_02 << std::endl;
-                }
-                
-                return false;
             }
-        }
-        else if(c<0)
+        }//if Disc > 0.
+        
+        if(mu_02_max <= -(1. - 1.e-12) || mu_02_min >= (1. - 1.e-12))
         {
-            if(dbg>3)
+            //no valid points
+            mu_02_min = mu_02_max = 16.;
+            //they are set to a strange number for debugging purposes
+
+            if(vrb>6)
             {
-                std::cerr << "    inside c<0 condition\n";
-                std::cerr << "    initial mu_02_min = " << mu_02_min 
-                        << ", mu_02_max = " << mu_02_max << std::endl;
+                std::cout << "Boundaries and constellation have been determined\n";
+                std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+                std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+                std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                            << "mu_e0_max= " << mu_e0_max << ",\t"
+                            << "mu_e0= "     << cst.mu_e0 << std::endl;
+                std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                            << "mu_01_max= " << mu_01_max << ",\t"
+                            << "mu_01= "     << cst.mu_01 << std::endl;
+                std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                            << "mu_02_max= " << mu_02_max << ",\t"
+                            << "mu_02= "     << cst.mu_02 << std::endl;
             }
-            if(b>0.) mu_02_min = std::max(-a/b,-1.);
-            if(b<0.) mu_02_max = std::min(-a/b, 1.);
             
-            if(dbg>4)
-                {
-                    std::cerr << "    initial mu_02_min = " << mu_02_min 
-                        << ", mu_02_max = " << mu_02_max << std::endl;
-                }
-            
+            return false;
+        }
+    }
+    else if(c<0)
+    {
+        if(dbg>3)
+        {
+            std::cerr << "    inside c<0 condition\n";
+            std::cerr << "    initial mu_02_min = " << mu_02_min 
+                    << ", mu_02_max = " << mu_02_max << std::endl;
+        }
+        if(b>0.) mu_02_min = std::max(-a/b,-1.);
+        if(b<0.) mu_02_max = std::min(-a/b, 1.);
+        
+        if(dbg>4)
+            {
+                std::cerr << "    initial mu_02_min = " << mu_02_min 
+                    << ", mu_02_max = " << mu_02_max << std::endl;
+            }
+        
 //if Discriminant <= 0 this is the only condition.
 //else I might have to enlarge the domain.
-            double Disc2 = c*c*(b*b + c*c - a*a);
-            if(Disc2 > 0.)
+        double Disc2 = c*c*(b*b + c*c - a*a);
+        if(Disc2 > 0.)
+        {
+            double mu_m, mu_p;
+            
+            if( Disc2 < a*b*a*b/4. )
             {
-                double mu_m, mu_p;
-                
-                if( Disc2 < a*b*a*b/4. )
-                {
-                    mu_m =   (-a*b - sqrt(Disc2))/(b*b + c*c) 
-                           + std::min(W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
-                    mu_p =   (-a*b + sqrt(Disc2))/(b*b + c*c) 
-                           - std::min(W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
-                }
-                else
-                {
+                mu_m =   (-a*b - sqrt(Disc2))/(b*b + c*c) 
+                        + std::min(W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
+                mu_p =   (-a*b + sqrt(Disc2))/(b*b + c*c) 
+                        - std::min(W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
+            }
+            else
+            {
 //The usual formula might be numerically unstable when 4AC << B^2
 //hence it is better to only use
 //the stable solution (-b -sign(b) disc) and calculate the other using 
 //Viete relation
 //See Numerical Recipes 5.6
 
-                    if(a*b < 0)
-                    {
-                        double q = -(a*b - sqrt(Disc2));
-                        mu_p = q/(b*b + c*c);
-                        mu_m = (a*a - c*c == 0.) ?
-                               0. :
-                               a*a/q - c*c/q;
-                    }
-                    else
-                    {
-                        double q = -(a*b + sqrt(Disc2));
-                        mu_m = q/(b*b + c*c);
-                        mu_p = (a*a - c*c == 0.) ?
-                               0. :
-                               a*a/q - c*c/q;
-                    }
-                }
-                
-                if(mu_p < mu_m)
+                if(a*b < 0)
                 {
-                    printerror("mu_p < mu_m. Something is wrong 2");
-                    std::cout << std::setprecision(50)
-                    << b*b + c*c << "\n"
-                    << 2*a*b << "\n"
-                    << a*a - c*c << "\n\n"
-                    << mu_m << "\n" << mu_p << "\n\n"
-                    << (a*a - c*c)/(-(a*b + sqrt(Disc2))) << "\n\n"
-                    << (-a*b - sqrt(Disc2))/(b*b + c*c) << "\n"
-                    << (-a*b + sqrt(Disc2))/(b*b + c*c) << "\n\n"
-                    << -(a*b + sqrt(Disc2)) << "\n"
-                    << -(a*b - sqrt(Disc2)) << "\n\n"
-                    << sqrt(Disc2) << "\n";
-                    
-                    return true;
-                }
-                
-                if(dbg>4)
-                {
-                    std::cerr << "    initial mu_m = " << mu_m 
-                              << ", mu_p = " << mu_p << std::endl;
-                }
-                
-                double store_mu_min = mu_02_min;
-                
-                if(mu_m < mu_02_min || mu_02_max < -1.)
-                {
-                    if(-1. <= mu_p && mu_p < mu_02_min && mu_02_min <1.)
-                    {
-//there are 2 separate subdomains, see above.
-                        is_negw1expected = true;
-                    }
-
-                    store_mu_min = std::max(-1., mu_m);
-                }
-                
-                if(mu_02_max < mu_p || mu_02_min > 1.)
-                {
-                    if(-1. < mu_02_max && mu_02_max < mu_m && mu_m <= 1.)
-                    {
-//there are 2 separate subdomains, see above.
-                        is_negw1expected = true;
-                    }
-
-                    mu_02_max = std::min(1.,mu_p);
-                }
-                
-                mu_02_min = store_mu_min;
-
-            }//if Disc > 0.
-
-            if(mu_02_max <= -(1. - 1.e-12) || mu_02_min >= (1. - 1.e-12))
-            {
-                //no valid points
-                mu_02_min = mu_02_max = 16.;
-                //they are set to a strange number for debugging purposes
-
-                if(vrb>6)
-                {
-                    std::cout << "Boundaries and constellation have been determined\n";
-                    std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-                    std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-                    std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                              << "mu_e0_max= " << mu_e0_max << ",\t"
-                              << "mu_e0= "     << cst.mu_e0 << std::endl;
-                    std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                              << "mu_01_max= " << mu_01_max << ",\t"
-                              << "mu_01= "     << cst.mu_01 << std::endl;
-                    std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                              << "mu_02_max= " << mu_02_max << ",\t"
-                              << "mu_02= "     << cst.mu_02 << std::endl;
-                }
-                
-                return false;
-            }
-        }
-        else
-        {
-            printerror("the code ended up in a condition that I didn't anticipate: if c >=< 0");
-            return true;
-        
-        }
-        
-        if(dbg>3)
-        {
-            std::cerr << "end of frw condition\n";
-        }
-    }
-//For the backscattering region mu_02 is constrained by the denominator
-/*    else if(dcp.intdom == "bkw")
-    {
-        if(dbg>3)
-        {
-            std::cerr << "inside bkw condition\n";
-        }
-        double gamma = 1./sqrt(1 - dcp.beta*dcp.beta);
-        
-        double a = gamma * (
-                     1. - dcp.beta * (
-                         cst.mu_01 * cst.mu_e0 
-                       + sqrt(1. - cst.mu_01*cst.mu_01) * sqrt(1. - cst.mu_e0*cst.mu_e0) *cos(cst.phi1 - cst.phie)
-                     )
-                   )
-                   + dcp.Om0 * (1. -dcp.w2 -cst.mu_01);
-
-        double b = dcp.w2 * cst.mu_01 * dcp.Om0;
-                   
-        double c = +dcp.w2 * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1);
-
-        if(dbg>3)
-        {
-            std::cout << "a= "   << a 
-                      << ",\tb=" << b
-                      << ",\tc=" << c << std::endl;
-        }
-
-//if c==0. then a + b mu > 0 
-        if(c==0. && b>0)
-        {   
-            mu_02_min = -1.;
-            mu_02_max = std::min(-a/b, 1.);
-        }
-        else if(c==0. && b<0)
-        {
-            mu_02_min = std::max(-a/b,-1.);   
-            mu_02_max = 1.;     
-        }
-//else (g(x)= a + b mu) > (f(x) = sqrt(1+mu^2))
-        else if(c>0)
-        {
-        
-            if(dbg>3)
-            {
-                std::cerr << "    inside c>0 condition\n";
-            }
-//I start imposing that g(x)>0;
-            if(b<0) mu_02_min = std::max(-1., -a/b);
-            else if(b>0) mu_02_max = std::min( 1., -a/b);
-            else
-            {
-                if(a>=0.)
-                {
-                    mu_02_min = -1.;
-                    mu_02_max = 1.;
-                }
-                else //no valid points
-                {
-                    mu_02_min = mu_02_max = 16.;
-                    //they are set to a strange number for debugging purposes
-                    
-                    if(vrb>3)
-                    {
-                        std::cout << "Boundaries and constellation have been determined\n";
-                        std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-                        std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-                        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                                  << "mu_e0_max= " << mu_e0_max << ",\t"
-                                  << "mu_e0= "     << cst.mu_e0 << std::endl;
-                        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                                  << "mu_01_max= " << mu_01_max << ",\t"
-                                  << "mu_01= "     << cst.mu_01 << std::endl;
-                        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                                  << "mu_02_max= " << mu_02_max << ",\t"
-                                  << "mu_02= "     << cst.mu_02 << std::endl;
-                    }
-                    
-                    return false;
-                }
-            }
-            
-            if(mu_02_max < -1. || mu_02_min > 1.)//no valid points
-            {
-                mu_02_min = mu_02_max = 64.;
-                //they are set to a strange number for debugging purposes
-                
-                if(vrb>3)
-                {
-                    std::cout << "Boundaries and constellation have been determined\n";
-                        std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-                        std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-                    std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                              << "mu_e0_max= " << mu_e0_max << ",\t"
-                              << "mu_e0= "     << cst.mu_e0 << std::endl;
-                    std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                              << "mu_01_max= " << mu_01_max << ",\t"
-                              << "mu_01= "     << cst.mu_01 << std::endl;
-                    std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                              << "mu_02_max= " << mu_02_max << ",\t"
-                              << "mu_02= "     << cst.mu_02 << std::endl;
-                }
-                
-                return false;
-            }
-            
-//if Discriminant <= 0 this is the only condition.
-            double Disc2 = c*c*(b*b + c*c - a*a);
-            if(Disc2 > 0.)
-            {
-//Since the discriminant is positive I can calculate the two solutions            
-                double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
-                double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
-                if(mu_p < mu_m)
-                {
-                    printerror("mu_p < mu_m. Something is wrong");
-                    return true;
-                }
-
-//Now I check if these boundaries are relevant
-//if mu_p is less or equal then mu_02_min there are no extra conditions
-//therefore I start from mu_02_min < mu_p < mu_02_max
-                if(mu_02_min < mu_p && mu_p < mu_02_max)
-                {
-                    if(mu_m < mu_02_min)
-                    {
-//the intersection is the outer right leg of the parabola
-                        mu_02_min = mu_p;
-                    }
-                    else
-                    {
-//This is a special case, in which the mu_02 domain is split in two parts.
-//We consider only the outermost points as boundaries, and remove the inner ones
-//using a Heaviside theta.
-//To prevents unexpected instance of negative energies we raise a flag to signal
-//that the use of the Heaviside theta is expected and only in this case
-// it should not rise an error
-                        is_negw1expected = true;
-                    }
-                }
-                else if(mu_02_max <= mu_p)
-                {
-                    if(mu_m < mu_02_max)
-                    {
-//the intersection is the outer left leg of the parabola
-                        mu_02_max = mu_m;
-                    }
-//if mu_m is greater or equal then mu_02_max there are no extra conditions
+                    double q = -(a*b - sqrt(Disc2));
+                    mu_p = q/(b*b + c*c);
+                    mu_m = (a*a - c*c == 0.) ?
+                            0. :
+                            a*a/q - c*c/q;
                 }
                 else
                 {
-                    printerror("the code ended up in a condition that I didn't anticipate");
-                    return true;
+                    double q = -(a*b + sqrt(Disc2));
+                    mu_m = q/(b*b + c*c);
+                    mu_p = (a*a - c*c == 0.) ?
+                            0. :
+                            a*a/q - c*c/q;
+                }
+            }
+            
+            if(mu_p < mu_m)
+            {
+                printerror("mu_p < mu_m. Something is wrong 2");
+                std::cout << std::setprecision(50)
+                << b*b + c*c << "\n"
+                << 2*a*b << "\n"
+                << a*a - c*c << "\n\n"
+                << mu_m << "\n" << mu_p << "\n\n"
+                << (a*a - c*c)/(-(a*b + sqrt(Disc2))) << "\n\n"
+                << (-a*b - sqrt(Disc2))/(b*b + c*c) << "\n"
+                << (-a*b + sqrt(Disc2))/(b*b + c*c) << "\n\n"
+                << -(a*b + sqrt(Disc2)) << "\n"
+                << -(a*b - sqrt(Disc2)) << "\n\n"
+                << sqrt(Disc2) << "\n";
+                
+                return true;
+            }
+            
+            if(dbg>4)
+            {
+                std::cerr << "    initial mu_m = " << mu_m 
+                            << ", mu_p = " << mu_p << std::endl;
+            }
+            
+            double store_mu_min = mu_02_min;
+            
+            if(mu_m < mu_02_min || mu_02_max < -1.)
+            {
+                if(-1. <= mu_p && mu_p < mu_02_min && mu_02_min <1.)
+                {
+//there are 2 separate subdomains, see above.
+                    is_negw1expected = true;
                 }
 
-            }//if Disc > 0.
-        }
-        else if(c<0)
-        {
-            if(dbg>3)
-            {
-                std::cerr << "    inside c<0 condition\n";
-            }
-            if(b>0.) mu_02_max = std::min(-a/b, 1.);
-            if(b<0.) mu_02_min = std::max(-a/b,-1.);
-            
-            if(dbg>3)
-            {
-                std::cout << mu_02_min << "\t" << mu_02_max << "\n";
+                store_mu_min = std::max(-1., mu_m);
             }
             
-//if Discriminant <= 0 this is the only condition.
-//else I might have to enlarge the domain.
-            double Disc2 = c*c*(b*b + c*c - a*a);
-            if(Disc2 > 0.)
+            if(mu_02_max < mu_p || mu_02_min > 1.)
             {
-                double mu_m = (-a*b - sqrt(Disc2))/(b*b + c*c);
-                double mu_p = (-a*b + sqrt(Disc2))/(b*b + c*c);
-                
-                if(dbg>3)
+                if(-1. < mu_02_max && mu_02_max < mu_m && mu_m <= 1.)
                 {
-                    std::cout << mu_m << "\t" << mu_p << "\n";
-                }
-                
-                if(mu_m < mu_02_min || mu_02_max<=-1.)
-                {
-                    if(-1. <= mu_p && mu_p < mu_02_min)
-                    {
 //there are 2 separate subdomains, see above.
-                        is_negw1expected = true;
-                    }
-                    
-                    mu_02_min = std::max(-1., mu_m);
+                    is_negw1expected = true;
                 }
-                if(mu_p > mu_02_max || mu_02_min>=1.)
-                {
-                    if(mu_02_max < mu_m && mu_m <= 1.)
-                    {
-//there are 2 separate subdomains, see above.
-                        is_negw1expected = true;
-                    }
-                    
-                    mu_02_max = std::min(1., mu_p);
-                }
-                
-                if(dbg>3)
-                {
-                    std::cout << mu_02_min << "\t" << mu_02_max << "\n";
-                }
-            }//if Disc > 0.
-            else if(mu_02_max < -1. || mu_02_min > 1.)//no valid points
-            {
-                mu_02_min = mu_02_max = 64.;
-                //they are set to a strange number for debugging purposes
-                
-                if(vrb>3)
-                {
-                    std::cout << "Boundaries and constellation have been determined\n";
-                        std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-                        std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-                    std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                              << "mu_e0_max= " << mu_e0_max << ",\t"
-                              << "mu_e0= "     << cst.mu_e0 << std::endl;
-                    std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
-                              << "mu_01_max= " << mu_01_max << ",\t"
-                              << "mu_01= "     << cst.mu_01 << std::endl;
-                    std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
-                              << "mu_02_max= " << mu_02_max << ",\t"
-                              << "mu_02= "     << cst.mu_02 << std::endl;
-                }
-                
-                return false;
+
+                mu_02_max = std::min(1.,mu_p);
             }
             
+            mu_02_min = store_mu_min;
+
+        }//if Disc > 0.
+
+        if(mu_02_max <= -(1. - 1.e-12) || mu_02_min >= (1. - 1.e-12))
+        {
+            //no valid points
+            mu_02_min = mu_02_max = 16.;
+            //they are set to a strange number for debugging purposes
+
+            if(vrb>6)
+            {
+                std::cout << "Boundaries and constellation have been determined\n";
+                std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+                std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+                std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                            << "mu_e0_max= " << mu_e0_max << ",\t"
+                            << "mu_e0= "     << cst.mu_e0 << std::endl;
+                std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                            << "mu_01_max= " << mu_01_max << ",\t"
+                            << "mu_01= "     << cst.mu_01 << std::endl;
+                std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                            << "mu_02_max= " << mu_02_max << ",\t"
+                            << "mu_02= "     << cst.mu_02 << std::endl;
+            }
             
-        }
-        else
-        {
-            printerror("the code ended up in a condition that I didn't anticipate");
-            return true;
-        }
-        
-        if(dbg>3)
-        {
-            std::cerr << "end of bkw condition\n";
+            return false;
         }
     }
     else
     {
-        printerror("dpc.intdom is neither frw nor bkw");
+        printerror("the code ended up in a condition that I didn't anticipate: if c >=< 0");
         return true;
-    }*/
-    else
-    {
-        printerror("frw is the only possible option");
-        return true;
+    
     }
     
     if(dbg>3)
@@ -1311,9 +1044,6 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
 //declare CUBA variables    
     int comp, nregions, neval;
     double integral[1], err[1], prob[1];
-
-//Integrate the forward region
-    dcpar.intdom = "frw";
 
 //Call CUBA bla bla bla
     if(dbg>1)

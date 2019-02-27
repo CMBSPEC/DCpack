@@ -12,7 +12,7 @@ struct DCparams
     double w2   = 0.8;
     double wmin = 1.e-2;
     
-    std::string intdom;
+    int n_moment=0;
     
     bool is_cuhre = true;
     bool is_bruteforce = false;
