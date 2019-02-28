@@ -50,7 +50,7 @@ void printerror(std::string errmsg);
 void printfineline();
 void printthickline();
 
-
+std::string remove_extension(const std::string& filename);
 
 
 #endif

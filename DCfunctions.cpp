@@ -657,12 +657,20 @@ bool DCintegrand::set_constellation(const double xx[])
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_integrand()
 {
-    if(mu_02_min == mu_02_max && (mu_02_max == 32. || mu_02_max == 16. || mu_02_max == 64.))
+    if(mu_02_min == mu_02_max)
     {
-//If the allowed region has zero dimension the integral is automatically zero
-//mu_02_min and mu_02_max are set to a strange number for debugging purposes
-        integrand = 0.;
-        return false;
+        if(mu_02_max == 32. || mu_02_max == 16. || mu_02_max == 64.)
+        {
+    //If the allowed region has zero dimension the integral is automatically zero
+    //mu_02_min and mu_02_max are set to a strange number for debugging purposes
+            integrand = 0.;
+            return false;
+        }
+        else
+        {
+            printerror("mu_02_min == mu_02_max, while it was unexpected");
+            return true;
+        }
     }
     
     set_alphas();
@@ -704,13 +712,15 @@ bool DCintegrand::set_integrand()
         printerror("set_Jacobian failed");
         return true;
     }
+    set_moment();
     
     if(dbg>3)
     {
         std::cout << "Jacobian= " << Jacobian
                   << ",\tX= " << X
                   << ",\tG= " << G
-                  << ",\tOmegas= " << Omegas << std::endl;
+                  << ",\tOmegas= " << Omegas 
+                  << ",\t(E-E')^n= " << moment << std::endl;
     }
     
 //the integral is already multiplied by 2pi to take into account the trivial 
@@ -741,6 +751,10 @@ bool DCintegrand::set_integrand()
                   
         return true;
     }
+    
+//Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
+//funny going on with the frequencies.
+    integrand = integrand * moment;
     
     return false;
 }
@@ -1001,6 +1015,15 @@ bool DCintegrand::set_w1()
     else theta_H = true;
     
     return false;
+}
+
+//---------------------------------------------------------------------------------------
+void DCintegrand::set_moment()
+{
+    double transferred_energy = dcp.Om0*(w1 + dcp.w2 - 1.);
+    moment = Power(transferred_energy, dcp.n_moment);
+    
+    return;
 }
 
 //---------------------------------------------------------------------------------------
@@ -1568,7 +1591,15 @@ bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r)
 //--------------------------------------------------------------------------------------------------
 double Power(double base, double exp)
 {
-    if(exp==2) return base*base;
+    return pow(base, exp);    
+}
+
+//--------------------------------------------------------------------------------------------------
+double Power(double base, int exp)
+{
+    if(exp==0) return 1.;
+    else if(exp==1) return base;
+    else if(exp==2) return base*base;
     else if(exp==3) return base*base*base;
     else if(exp==4) return base*base*base*base;
     else return pow(base, exp);    

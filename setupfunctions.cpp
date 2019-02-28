@@ -34,8 +34,27 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     else if(vrb>1) std::cout << "No input file. The parameters will be set to the defaul values\n";
     
 //Create output file.
-//Its name is the same as the input file prepended by OUTPUT_.
+//Its name is the same as the input file prepended by OUTPUT_
+    f_name = remove_extension(f_name);
+    
     of_sstr << "output/OUTPUT_" << f_name;
+    
+    if(dcpar.n_moment>0)
+    {
+        switch(dcpar.n_moment){
+            case 1: 
+                of_sstr << "_1st_moment";
+                break;
+            case 2:
+                of_sstr << "_2nd_moment";
+                break;
+            default:
+                of_sstr << "_" << dcpar.n_moment << "th_moment";
+                break;
+        }
+    }
+    
+    of_sstr << ".dat";
 
 //If a file with the same name already exists the program stops. 
     std::ifstream f(of_sstr.str().c_str());
@@ -163,9 +182,20 @@ void printthickline()
 }
 //---------------------------------------------------------------------------------------
 
-
-
-
+std::string remove_extension(const std::string& filename) {
+    size_t lastdot = filename.find_last_of(".txt")-3;
+    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
+    
+    lastdot = filename.find_last_of(".dat")-3;
+    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
+    
+    lastdot = filename.find_last_of(".ini")-3;
+    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
+    
+    return filename;
+//If the extension of your file was anything else you automatically lost the right
+//to complain about the bad formatting that was generated.
+}
 
 
 

@@ -52,6 +52,9 @@ class DCintegrand
     double w1;
     bool set_w1();
     
+    double moment;
+    void set_moment();
+    
     double phie_min;
     double phie_max;
     
@@ -82,6 +85,7 @@ bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r);
 bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, double phie_neg_val);
 
 double Power(double base, double exp);
+double Power(double base, int exp);
 
 
 #endif
