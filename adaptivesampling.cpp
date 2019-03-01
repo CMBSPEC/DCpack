@@ -69,9 +69,9 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
         double rx = t.right.x - t.here.x;
         
         double ly = t.left.y - t.here.y;
-        if(fabs(ly)/t.here.y <= TOLERANCE) ly = 0.;
+        if(fabs(ly/t.here.y) <= TOLERANCE) ly = 0.;
         double ry = t.right.y - t.here.y;
-        if(fabs(ry)/t.here.y <= TOLERANCE) ry = 0.;
+        if(fabs(ry/t.here.y) <= TOLERANCE) ry = 0.;
         
         double cosine = (rx*lx + ry*ly)
                           /sqrt(lx*lx + ly*ly)
