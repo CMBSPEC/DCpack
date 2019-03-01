@@ -44,11 +44,13 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
     {
         point t;
         
-        t.x = IS_LOGX ? log(xs[i]) : xs[i];
-        t.y = IS_LOGY ? log(ys[i]) : ys[i];
+        t.x = IS_LOGX ? log(fabs(xs[i])) : xs[i];
+        t.y = IS_LOGY ? log(fabs(ys[i])) : ys[i];
         
         old_points.push_back(t);    
     }
+    
+//    std::cout << "  " << xs.size() << " " << old_points.size() << std::endl;
     
     std::sort(old_points.begin(), old_points.end(), compare_xs);
 
@@ -100,6 +102,8 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
 
     int count = samples.size()/2;
     
+//    std::cout << "  " << count << std::endl;
+    
     for(int i=0; i< count; i++)
     {
         double left_mid_point =  (samples[i].left.x  + 2.*samples[i].here.x)/3.;
@@ -108,7 +112,7 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
         new_xs.push_back(left_mid_point);
         new_xs.push_back(right_mid_point);
         
-        if(samples[i].angle < 1)
+        if(samples[i].angle < 1) //If the angle is particularly sharp I add points
         {
             double left_mid_point =  (2.*samples[i].left.x  + 3.*samples[i].here.x)/5.;
             double right_mid_point = (2.*samples[i].right.x + 3.*samples[i].here.x)/5.; 

@@ -23,6 +23,11 @@ int main(int argc, char *argv[])
     time_t start_time;
     start_time = time(0);
 
+//If something fails a flag is raised, data already computed is stored,
+//and the program terminates with an error.
+  
+    bool do_error_exit= false;
+    
     runparams rp;
     
 //flags specify mode in which the program has to run
@@ -30,7 +35,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:sbh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:sbm:h")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -57,16 +62,22 @@ int main(int argc, char *argv[])
                 rp.dcpar.is_bruteforce = true;
                 break;
                 
+            case 'm':
+                rp.dcpar.n_moment = atoi(optarg);
+                break;
+                
             case 'h':
                 std::cout << "Calculates DC scattering emissivity (a.k.a. single photon kernel).\n"
                           << "Usage: DCcalc [OPTIONS]\n"
                           << "  -f <file> \tParameter file name\n"
                           << "  -w \t\tIntegrates the emissivity for a single w2 value\n"
                           << "  -s \t\tUse Suave integration routine (default= Cuhre)\n"
+                          << "  -b \t\tUse is_bruteforce mu_02 domain (UNRELIABLE RESULTS)\n"
+                          << "  -m <int>  \tCalculates n-th energy moment\n"
                           << "  -d <int>  \tDebug level\n"
                           << "  -v <int>  \tVerbosity level\n"
                           << "  -h\t\tShow this help text and exit\n";
-                return 1;
+                return 0;
         }
     }
     
@@ -196,7 +207,8 @@ int main(int argc, char *argv[])
             if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
             {
                 std::cerr << "ERROR occurred in DCintegrator\n";
-                return 1;
+                do_error_exit = true;
+                goto restore_value;
             }
             
             if(H_w2==0.)
@@ -223,13 +235,16 @@ int main(int argc, char *argv[])
         bool fail;    
         
         new_w2_batch = adaptive_sampling(v_w2, v_H_w2, fail);
-                                         
+                                     
         if(fail)
         {
             std::cerr << "ERROR occurred in adaptive_sampling\n";
-            return 1;
+            do_error_exit = true;
+            goto restore_value;
         }
     }
+    
+    restore_value://In case something went wrong program comes here to print what we have
     
 //I restore the 0s
     for(int i = 0; i < modified_entries.size(); i++)
@@ -280,6 +295,16 @@ int main(int argc, char *argv[])
     
     of_1phKern.close();
 
+    if(do_error_exit)
+    {
+        printthickline();
+        std::cout << "\nCode terminates with error\n";
+        printthickline();
+        return 1;
+    }
+    
+    
+    
     if(vrb>0)
     {
         printthickline();
