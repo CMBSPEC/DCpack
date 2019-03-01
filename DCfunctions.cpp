@@ -13,6 +13,8 @@
 #include "setupfunctions.h"
 #include "DCfunctions.h"
 
+#define NUMCORES 16
+
 //#define W1_TOL 1.e-5
 #define W1_CORRECTION 1.e-10
 #define TOLERANCE 5.e-4
@@ -1069,6 +1071,8 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     double integral[1], err[1], prob[1];
 
 //Call CUBA bla bla bla
+    cubacores(NUMCORES,10000);
+    
     if(dbg>1)
     {
         cubacores(1 , 10000);
