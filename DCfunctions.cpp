@@ -13,13 +13,13 @@
 #include "setupfunctions.h"
 #include "DCfunctions.h"
 
-#define NUMCORES 16
+#define DC_FUN_NUMCORES 16
 
 //#define W1_TOL 1.e-5
-#define W1_CORRECTION 1.e-10
-#define TOLERANCE 5.e-4
-#define MAXITERATIONS 100
-#define WMINSLACK 0.999
+#define DC_FUN_W1_CORRECTION 1.e-10
+#define DC_FUN_TOLERANCE 1.e-9
+#define DC_FUN_MAXITERATIONS 100
+#define DC_FUN_WMINSLACK 0.999
 
 #if REALSIZE == 16
 #include "cubaq.h"
@@ -498,9 +498,9 @@ bool DCintegrand::set_constellation(const double xx[])
             if( Disc2 < a*b*a*b/4. )
             {
                 mu_m =   (-a*b - sqrt(Disc2))/(b*b + c*c) 
-                        + std::min(W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
+                        + std::min(DC_FUN_W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
                 mu_p =   (-a*b + sqrt(Disc2))/(b*b + c*c) 
-                        - std::min(W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
+                        - std::min(DC_FUN_W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
             }
             else
             {
@@ -917,7 +917,7 @@ bool DCintegrand::set_w1()
         printerror("w1 is NaN");        
         return true;
     }
-    else if(w1 < dcp.wmin * WMINSLACK)
+    else if(w1 < dcp.wmin * DC_FUN_WMINSLACK)
     {
         if(is_negw1expected)
         {
@@ -1023,8 +1023,14 @@ bool DCintegrand::set_w1()
 void DCintegrand::set_moment()
 {
     double transferred_energy = dcp.Om0*(w1 + dcp.w2 - 1.);
-    moment = Power(transferred_energy, dcp.n_moment);
+    double m_en = Power(transferred_energy, dcp.n_moment_energy);
     
+    double m_mu01 = Power(cst.mu_01, dcp.n_moment_mu01);
+    
+    double m_mu02 = Power(cst.mu_02, dcp.n_moment_mu02);
+    
+    moment = m_en * m_mu01 * m_mu02;
+     
     return;
 }
 
@@ -1071,7 +1077,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     double integral[1], err[1], prob[1];
 
 //Call CUBA bla bla bla
-    cubacores(NUMCORES,10000);
+    cubacores(DC_FUN_NUMCORES,10000);
     
     if(dbg>1)
     {
@@ -1093,7 +1099,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
         int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
         double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
-        double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
+        double EPSABS = 1.e-15;//requested absolute precision. Let's be conservative.
         int VERBOSE = std::min(std::max(vrb-2,0),3);
         int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
         int MINEVAL = 0;
@@ -1130,7 +1136,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
         int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
         double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
-        double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
+        double EPSABS = 1.e-15;//requested absolute precision. Let's be conservative.
         int VERBOSE = std::min(std::max(vrb-2,0),3);
         //int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
         int FLAGS = 8;//to save statefile
@@ -1445,7 +1451,7 @@ bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg)
     
     std::tuple<double, double> w1_a, w1_b;
     
-    for(int i=0; i<MAXITERATIONS; i++)
+    for(int i=0; i<DC_FUN_MAXITERATIONS; i++)
     {
         if(dbg>7)
         {
@@ -1509,7 +1515,7 @@ bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg)
             std::cout << std::min(mue_neg, mue_pos) << "\t" << proposed_mue << "\t" << std::max(mue_neg, mue_pos) << "\n";
         }
         
-        if(fabs(mue_neg - mue_pos) <= TOLERANCE) break;
+        if(fabs(mue_neg - mue_pos) <= DC_FUN_TOLERANCE) break;
     }
     
     return false;
@@ -1644,7 +1650,7 @@ bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, dou
     
     bool flag = true;
     
-    for(int i=0; i<MAXITERATIONS; i++)
+    for(int i=0; i<DC_FUN_MAXITERATIONS; i++)
     {
         double s, fs;
         
@@ -1670,8 +1676,8 @@ bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, dou
         if(    (s < std::min(b, (3.*a + b)/4.) || std::max(b, (3.*a + b)/4.) < s)
             || (flag && fabs(s-b)>=0.5*fabs(b-c))
             || (!flag && fabs(s-b)>=0.5*fabs(c-d))
-            || (flag && fabs(b-c)<TOLERANCE)
-            || (!flag && fabs(c-d)<TOLERANCE)
+            || (flag && fabs(b-c)<DC_FUN_TOLERANCE)
+            || (!flag && fabs(c-d)<DC_FUN_TOLERANCE)
         )//fall back to bisection if the step is too small
         {
             s = 0.5*(a+b);
@@ -1690,7 +1696,7 @@ bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, dou
         
         if(fs == 0.)
         {
-            phie_neg = s + TOLERANCE*0.5;
+            phie_neg = s + DC_FUN_TOLERANCE*0.5;
             return false;
         }
         
@@ -1714,7 +1720,7 @@ bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, dou
             fa = fs;
         }
         
-        if(fabs(a-b)<TOLERANCE)
+        if(fabs(a-b)<DC_FUN_TOLERANCE)
         {
             if(fa<0.)
             {

@@ -12,7 +12,9 @@ struct DCparams
     double w2   = 0.8;
     double wmin = 1.e-2;
     
-    int n_moment=0;
+    int n_moment_energy = 0;
+    int n_moment_mu01 = 0;
+    int n_moment_mu02 = 0;
     
     bool is_cuhre = true;
     bool is_bruteforce = false;

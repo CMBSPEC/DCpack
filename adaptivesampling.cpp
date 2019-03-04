@@ -6,10 +6,10 @@
 
 #include "adaptivesampling.h"
 
-#define IS_LOGX false
-#define IS_LOGY true
+#define ADPT_SAMP_IS_LOGX false
+#define ADPT_SAMP_IS_LOGY true
 
-#define TOLERANCE 1.e-2
+#define ADPT_SAMP_TOLERANCE 1.e-2
 
 bool compare_angles(const sample &a, const sample &b)
 {
@@ -44,8 +44,8 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
     {
         point t;
         
-        t.x = IS_LOGX ? log(fabs(xs[i])) : xs[i];
-        t.y = IS_LOGY ? log(fabs(ys[i])) : ys[i];
+        t.x = ADPT_SAMP_IS_LOGX ? log(fabs(xs[i])) : xs[i];
+        t.y = ADPT_SAMP_IS_LOGY ? log(fabs(ys[i])) : ys[i];
         
         old_points.push_back(t);    
     }
@@ -69,9 +69,9 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
         double rx = t.right.x - t.here.x;
         
         double ly = t.left.y - t.here.y;
-        if(fabs(ly/t.here.y) <= TOLERANCE) ly = 0.;
+        if(fabs(ly/t.here.y) <= ADPT_SAMP_TOLERANCE) ly = 0.;
         double ry = t.right.y - t.here.y;
-        if(fabs(ry/t.here.y) <= TOLERANCE) ry = 0.;
+        if(fabs(ry/t.here.y) <= ADPT_SAMP_TOLERANCE) ry = 0.;
         
         double cosine = (rx*lx + ry*ly)
                           /sqrt(lx*lx + ly*ly)
