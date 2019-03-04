@@ -282,14 +282,15 @@ int main(int argc, char *argv[])
                << "\n#   beta = " << rp.dcpar.beta
                << "\n#   Om0  = " << rp.dcpar.Om0
                << "\n#   wmin = " << rp.dcpar.wmin
-               << "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t3:error\t\t4:probability\t5:fail\n#\n";    
+               << "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n";    
     
     for(int i = 0; i < v_w2.size(); i++)
     {
         of_1phKern << std::fixed << std::setprecision(10)
-                   << v_w2[i] << "\t" << v_H_w2[i]
+                   << v_w2[i] << "\t"
+                   << std::scientific << v_H_w2[i]
                    << "\t" << v_error[i]
-                   << "\t" << v_probability[i]
+                   << std::fixed << "\t" << v_probability[i]
                    << "\t" << v_fail[i] << std::endl;
     }
     

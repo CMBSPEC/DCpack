@@ -1093,7 +1093,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
         int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
         double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
-        double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
+        double EPSABS = 1.e-15;//requested absolute precision. Let's be conservative.
         int VERBOSE = std::min(std::max(vrb-2,0),3);
         int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
         int MINEVAL = 0;
@@ -1130,7 +1130,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
         int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
         double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
-        double EPSABS = 1.e-6;//requested absolute precision. Let's be conservative.
+        double EPSABS = 1.e-15;//requested absolute precision. Let's be conservative.
         int VERBOSE = std::min(std::max(vrb-2,0),3);
         //int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
         int FLAGS = 8;//to save statefile
