@@ -39,17 +39,56 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     
     of_sstr << "output/OUTPUT_" << f_name;
     
-    if(dcpar.n_moment>0)
+    if(dcpar.n_moment_energy>0)
     {
-        switch(dcpar.n_moment){
+        switch(dcpar.n_moment_energy){
             case 1: 
                 of_sstr << "_1st_moment";
                 break;
             case 2:
                 of_sstr << "_2nd_moment";
                 break;
+            case 3:
+                of_sstr << "_3nd_moment";
+                break;
             default:
-                of_sstr << "_" << dcpar.n_moment << "th_moment";
+                of_sstr << "_" << dcpar.n_moment_energy << "th_moment";
+                break;
+        }
+    }
+    
+    if(dcpar.n_moment_mu01>0)
+    {
+        switch(dcpar.n_moment_mu01){
+            case 1: 
+                of_sstr << "_1st_mu01_moment";
+                break;
+            case 2:
+                of_sstr << "_2nd_mu01_moment";
+                break;
+            case 3:
+                of_sstr << "_3nd_mu01_moment";
+                break;
+            default:
+                of_sstr << "_" << dcpar.n_moment_mu01 << "th_mu01_moment";
+                break;
+        }
+    }
+    
+    if(dcpar.n_moment_mu02>0)
+    {
+        switch(dcpar.n_moment_mu02){
+            case 1: 
+                of_sstr << "_1st_mu02_moment";
+                break;
+            case 2:
+                of_sstr << "_2nd_mu02_moment";
+                break;
+            case 3:
+                of_sstr << "_3nd_mu02_moment";
+                break;
+            default:
+                of_sstr << "_" << dcpar.n_moment_mu02 << "th_mu02_moment";
                 break;
         }
     }

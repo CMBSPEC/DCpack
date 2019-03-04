@@ -1023,8 +1023,14 @@ bool DCintegrand::set_w1()
 void DCintegrand::set_moment()
 {
     double transferred_energy = dcp.Om0*(w1 + dcp.w2 - 1.);
-    moment = Power(transferred_energy, dcp.n_moment);
+    double m_en = Power(transferred_energy, dcp.n_moment_energy);
     
+    double m_mu01 = Power(cst.mu_01, dcp.n_moment_mu01);
+    
+    double m_mu02 = Power(cst.mu_02, dcp.n_moment_mu02);
+    
+    moment = m_en * m_mu01 * m_mu02;
+     
     return;
 }
 

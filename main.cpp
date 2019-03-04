@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:sbm:h")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:sbm:o:t:h")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -63,7 +63,15 @@ int main(int argc, char *argv[])
                 break;
                 
             case 'm':
-                rp.dcpar.n_moment = atoi(optarg);
+                rp.dcpar.n_moment_energy = atoi(optarg);
+                break;
+                
+            case 'o':
+                rp.dcpar.n_moment_mu01 = atoi(optarg);
+                break;
+                
+            case 't':
+                rp.dcpar.n_moment_mu02 = atoi(optarg);
                 break;
                 
             case 'h':
@@ -73,7 +81,9 @@ int main(int argc, char *argv[])
                           << "  -w \t\tIntegrates the emissivity for a single w2 value\n"
                           << "  -s \t\tUse Suave integration routine (default= Cuhre)\n"
                           << "  -b \t\tUse is_bruteforce mu_02 domain (UNRELIABLE RESULTS)\n"
-                          << "  -m <int>  \tCalculates n-th energy moment\n"
+                          << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
+                          << "  -o <int>  \tCalculates n-th mu01 moment (not normalized)\n"
+                          << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
                           << "  -d <int>  \tDebug level\n"
                           << "  -v <int>  \tVerbosity level\n"
                           << "  -h\t\tShow this help text and exit\n";
