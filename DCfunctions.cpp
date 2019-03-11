@@ -14,6 +14,7 @@
 #include "DCfunctions.h"
 
 #define DC_FUN_NUMCORES 16
+#define DC_FUN_POINTS_PER_CORE 200000
 
 //#define W1_TOL 1.e-5
 #define DC_FUN_W1_CORRECTION 1.e-10
@@ -1077,7 +1078,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     double integral[1], err[1], prob[1];
 
 //Call CUBA bla bla bla
-    cubacores(DC_FUN_NUMCORES,10000);
+    cubacores(DC_FUN_NUMCORES, DC_FUN_POINTS_PER_CORE);
     
     if(dbg>1)
     {
