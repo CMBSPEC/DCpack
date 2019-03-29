@@ -176,8 +176,8 @@ int main(int argc, char *argv[])
         double w_crit = 0.5*(  1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
         
         double w2_max = (w_crit < 1.) ?
-                        w_max_energy         - rp.shy * rp.dcpar.wmin :
-                        w_max_constellations - rp.shy * rp.dcpar.wmin;
+                        w_max_energy         - std::max(w2_min, 0.0001) :
+                        w_max_constellations - std::max(w2_min, 0.0001);
                         
         if(vrb>0)
         {

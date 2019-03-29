@@ -732,25 +732,30 @@ bool DCintegrand::set_integrand()
     
     if(integrand < 0.)
     {
-        printerror("integrand is negative");
-        std::cerr << "Jacobian= " << Jacobian
-                  << ",\tX= " << X
-                  << ",\tG= " << G
-                  << ",\tOmegas= " << Omegas << std::endl;
-      
-        std::cerr << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-        std::cerr << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-        std::cerr << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                  << "mu_e0_max= " << mu_e0_max << ",\t"
-                  << "mu_e0= "     << cst.mu_e0 << std::endl;
-        std::cerr << "  mu_01_min= " << mu_01_min << ",\t" 
-                  << "mu_01_max= " << mu_01_max << ",\t"
-                  << "mu_01= "     << cst.mu_01 << std::endl;
-        std::cerr << "  mu_02_min= " << mu_02_min << ",\t" 
-                  << "mu_02_max= " << mu_02_max << ",\t"
-                  << "mu_02= "     << cst.mu_02 << std::endl;
-        std::cerr << "w1= " << w1 << std::endl;
-                  
+        std::stringstream errormess;
+        
+        errormess << "integrand is negative\n";
+        
+        errormess << std::setprecision(15) << "w2= " << dcp.w2
+                << ",\tJacobian= " << Jacobian
+                << ",\tX= " << X
+                << ",\tG= " << G
+                << ",\tOmegas= " << Omegas << std::endl;
+    
+        errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+        errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+        errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                << "mu_e0_max= " << mu_e0_max << ",\t"
+                << "mu_e0= "     << cst.mu_e0 << std::endl;
+        errormess << "  mu_01_min= " << mu_01_min << ",\t" 
+                << "mu_01_max= " << mu_01_max << ",\t"
+                << "mu_01= "     << cst.mu_01 << std::endl;
+        errormess << "  mu_02_min= " << mu_02_min << ",\t" 
+                << "mu_02_max= " << mu_02_max << ",\t"
+                << "mu_02= "     << cst.mu_02 << std::endl;
+        errormess << "w1= " << w1 << std::endl;      
+        
+        printerror(errormess.str());
                   
         return true;
     }

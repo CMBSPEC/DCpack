@@ -201,7 +201,11 @@ std::string runparams::get_of_name()
 
 void printerror(std::string errmsg)
 {
-    std::cerr << "ERROR: " << errmsg << std::endl;
+    std::stringstream text;
+    
+    text << "ERROR: " << errmsg << std::endl << std::endl;
+    
+    std::cerr << text.str();
 }
 //---------------------------------------------------------------------------------------
 
