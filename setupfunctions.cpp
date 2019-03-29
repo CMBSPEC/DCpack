@@ -123,18 +123,16 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
         getline(if_runpars,fuffa);
     }
     
-    bool is_eps_set;
-    
     if_runpars >> fuffa;
     if(fuffa == "epsilon")
     {
         if_runpars >> dcpar.eps;
-        is_eps_set = true;
+        dcpar.beta = sqrt(1. - 1./dcpar.eps/dcpar.eps);
     }
     else if(fuffa == "beta")
     {
         if_runpars >> dcpar.beta;
-        is_eps_set = false;
+        dcpar.eps= 1./sqrt(1-dcpar.beta*dcpar.beta);
     }
     else goto hasfailed;
     
@@ -147,8 +145,16 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     if_runpars >> dcpar.w2;
     
     if_runpars >> fuffa;
-    if(fuffa!= "wmin") goto hasfailed;
-    if_runpars >> dcpar.wmin;
+    if(fuffa == "wmin")
+    {
+        if_runpars >> dcpar.wmin;
+    }
+    else if(fuffa == "Ommin")
+    {
+        if_runpars >> dcpar.wmin;
+        dcpar.wmin = dcpar.wmin/dcpar.Om0;
+    }
+    else goto hasfailed;
     
     getline(if_runpars,fuffa);
     getline(if_runpars,fuffa);
@@ -165,16 +171,6 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     if_runpars >> fuffa;
     if(fuffa!= "shy") goto hasfailed;
     if_runpars >> shy;
-    
-    //I calculate derived quantities
-    if(is_eps_set)
-    {
-        dcpar.beta = sqrt(1. - 1./dcpar.eps/dcpar.eps);
-    }
-    else
-    {
-        dcpar.eps= 1./sqrt(1-dcpar.beta*dcpar.beta);
-    }
         
     if(vrb>1)
     {
