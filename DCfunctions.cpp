@@ -83,7 +83,7 @@ DCintegrand::DCintegrand(void *userdata)
         std::cerr << "pointer dereferencing: OK\n";
     }
 
-    Normalization = 512.*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
+    Normalization = 128.*M_PI*dcp.Om0/(9.*dcp.w2);
     
     if(dbg>3)
     {
