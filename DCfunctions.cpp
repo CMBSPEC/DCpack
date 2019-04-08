@@ -13,7 +13,7 @@
 #include "setupfunctions.h"
 #include "DCfunctions.h"
 
-#define DC_FUN_NUMCORES 16
+#define DC_FUN_NUMCORES 4
 #define DC_FUN_POINTS_PER_CORE 200000
 
 //#define W1_TOL 1.e-5
@@ -83,7 +83,7 @@ DCintegrand::DCintegrand(void *userdata)
         std::cerr << "pointer dereferencing: OK\n";
     }
 
-    Normalization = 128.*M_PI*dcp.Om0/(9.*dcp.w2);
+    Normalization = 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
     
     if(dbg>3)
     {
@@ -231,7 +231,7 @@ bool DCintegrand::set_constellation(const double xx[])
                     - dcp.beta * cst.mu_e0
                     + dcp.wmin * dcp.beta * (
                         cst.mu_01 * cst.mu_e0 
-                    + sqrt(1 - cst.mu_01*cst.mu_01) * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phi1 - cst.phie)
+                    + sqrt(1. - cst.mu_01*cst.mu_01) * sqrt(1. - cst.mu_e0*cst.mu_e0) * cos(cst.phi1 - cst.phie)
                     )
                 )
                 + dcp.Om0 * (
@@ -245,8 +245,8 @@ bool DCintegrand::set_constellation(const double xx[])
                 + dcp.Om0 * (1. - dcp.wmin * cst.mu_01)
                 );
 
-    double c = dcp.w2 * (  dcp.wmin * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
-                            - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
+    double c = dcp.w2 * (  dcp.wmin * sqrt(1. - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
+                            - dcp.beta * sqrt(1. - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
                         );
 
 //if c==0. then a + b mu >= 0 
@@ -399,8 +399,10 @@ bool DCintegrand::set_constellation(const double xx[])
             }
             if(mu_p < mu_m)
             {
-                printerror("mu_p < mu_m. Something is wrong 1");
-                std::cout << std::setprecision(50)
+                std::stringstream errormess;
+                
+                errormess << "mu_p < mu_m. Something is wrong 1\n";
+                errormess << std::setprecision(50)
                 << b*b + c*c << "\n"
                 << 2*a*b << "\n"
                 << a*a - c*c << "\n\n"
@@ -411,6 +413,8 @@ bool DCintegrand::set_constellation(const double xx[])
                 << -(a*b + sqrt(Disc2)) << "\n"
                 << -(a*b - sqrt(Disc2)) << "\n\n"
                 << sqrt(Disc2) << "\n";
+                
+                printerror(errormess.str());
                 
                 return true;
             }
@@ -531,8 +535,10 @@ bool DCintegrand::set_constellation(const double xx[])
             
             if(mu_p < mu_m)
             {
-                printerror("mu_p < mu_m. Something is wrong 2");
-                std::cout << std::setprecision(50)
+                std::stringstream errormess;
+                
+                errormess << "mu_p < mu_m. Something is wrong 2";
+                errormess << std::setprecision(50)
                 << b*b + c*c << "\n"
                 << 2*a*b << "\n"
                 << a*a - c*c << "\n\n"
@@ -543,6 +549,8 @@ bool DCintegrand::set_constellation(const double xx[])
                 << -(a*b + sqrt(Disc2)) << "\n"
                 << -(a*b - sqrt(Disc2)) << "\n\n"
                 << sqrt(Disc2) << "\n";
+                
+                printerror(errormess.str());
                 
                 return true;
             }
@@ -620,19 +628,22 @@ bool DCintegrand::set_constellation(const double xx[])
 
     if(mu_02_max < mu_02_min)
     {
-        printerror("mu_02_max < mu_02_min");
-        std::cout << std::setprecision(15) << "w2 = " << dcp.w2 << std::endl;
-        std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-        std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-        std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+        std::stringstream errormess;
+        errormess << "mu_02_max < mu_02_min\n"
+         << std::setprecision(15) << "w2 = " << dcp.w2 << std::endl
+         << "\t\t\t\t\tphie= " << cst.phie << std::endl
+         << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl
+         << "  mu_e0_min= " << mu_e0_min << ",\t" 
                   << "mu_e0_max= " << mu_e0_max << ",\t"
-                  << "mu_e0= "     << cst.mu_e0 << std::endl;
-        std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                  << "mu_e0= "     << cst.mu_e0 << std::endl
+         << "  mu_01_min= " << mu_01_min << ",\t" 
                   << "mu_01_max= " << mu_01_max << ",\t"
-                  << "mu_01= "     << cst.mu_01 << std::endl;
-        std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                  << "mu_01= "     << cst.mu_01 << std::endl
+         << "  mu_02_min= " << mu_02_min << ",\t" 
                   << "mu_02_max= " << mu_02_max << ",\t"
                   << "mu_02= "     << cst.mu_02 << std::endl;
+                  
+        printerror(errormess.str());
         return true;
     }
 
