@@ -176,15 +176,17 @@ int main(int argc, char *argv[])
         double w_crit = 0.5*(  1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
         
         double w2_max = (w_crit < 1.) ?
-                        w_max_energy         - std::max(w2_min, 0.0001) :
-                        w_max_constellations - std::max(w2_min, 0.0001);
+//                         w_max_energy         - std::max(w2_min, 0.0001) :
+//                         w_max_constellations - std::max(w2_min, 0.0001);
+                        w_max_energy         - w2_min :
+                        w_max_constellations - w2_min;
                         
         if(vrb>0)
         {
             std::cout << "w_crit = " << w_crit
                       << "\nw_max_constellations = " << w_max_constellations
                       << "\nw_max_energy = " << w_max_energy
-                      << "\nHence w2_min = " << w2_min << "\t" << w2_max << std::endl;
+                      << "\nHence w2 in [" << w2_min << ", " << w2_max << "]\n";
         }
     
          for(int i=0; i< rp.num_points; i++)

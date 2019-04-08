@@ -20,7 +20,7 @@
 #define DC_FUN_W1_CORRECTION 1.e-10
 #define DC_FUN_TOLERANCE 1.e-9
 #define DC_FUN_MAXITERATIONS 100
-#define DC_FUN_WMINSLACK 0.999
+#define DC_FUN_WMINSLACK 0.5
 
 #if REALSIZE == 16
 #include "cubaq.h"
@@ -888,16 +888,16 @@ bool DCintegrand::set_Jacobian()
 void DCintegrand::set_alphas()
 {
     long double mu_e1 =   cst.mu_e0 * cst.mu_01
-                   + cos(cst.phie - cst.phi1) * sqrt(1.-cst.mu_e0*cst.mu_e0)
-                                              * sqrt(1.-cst.mu_01*cst.mu_01);
+                   + cos(cst.phie - cst.phi1) * sqrt(1.L-cst.mu_e0*cst.mu_e0)
+                                              * sqrt(1.L-cst.mu_01*cst.mu_01);
                                
     long double mu_e2 =   cst.mu_e0 * cst.mu_02
-                   + cos(cst.phie) * sqrt(1.-cst.mu_e0*cst.mu_e0)
-                                   * sqrt(1.-cst.mu_02*cst.mu_02);
+                   + cos(cst.phie) * sqrt(1.L-cst.mu_e0*cst.mu_e0)
+                                   * sqrt(1.L-cst.mu_02*cst.mu_02);
                                
     long double mu_12 =   cst.mu_01 * cst.mu_02
-                   + cos(cst.phi1) * sqrt(1.-cst.mu_01*cst.mu_01)
-                                   * sqrt(1.-cst.mu_02*cst.mu_02);
+                   + cos(cst.phi1) * sqrt(1.L-cst.mu_01*cst.mu_01)
+                                   * sqrt(1.L-cst.mu_02*cst.mu_02);
                                
     alpha_e0 = 1.L- dcp.beta * cst.mu_e0;
     alpha_e1 = 1.L- dcp.beta * mu_e1;
