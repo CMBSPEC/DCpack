@@ -224,7 +224,7 @@ bool DCintegrand::set_constellation(const double xx[])
         std::cerr << "inside frw condition\n";
     }
 
-    double a = dcp.eps*(
+    long double a = dcp.eps*(
                     1.
                     - dcp.w2
                     - dcp.wmin
@@ -240,23 +240,23 @@ bool DCintegrand::set_constellation(const double xx[])
                     )
                 );
 
-    double b = dcp.w2 * (
+    long double b = dcp.w2 * (
                     dcp.eps * dcp.beta * cst.mu_e0 
                 + dcp.Om0 * (1. - dcp.wmin * cst.mu_01)
                 );
 
-    double c = dcp.w2 * (  dcp.wmin * sqrt(1. - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
+    long double c = dcp.w2 * (  dcp.wmin * sqrt(1. - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
                             - dcp.beta * sqrt(1. - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
                         );
 
 //if c==0. then a + b mu >= 0 
     if(c==0. && b>0)
     {
-        mu_02_min = std::max(-1., -a/b);
+        mu_02_min = std::max(-1.L, -a/b);
     }
     else if(c==0. && b<0)
     {
-        mu_02_max = std::min(1., -a/b);
+        mu_02_max = std::min(1.L, -a/b);
     }
     else if(c==0. && b==0.)
     {
@@ -294,8 +294,8 @@ bool DCintegrand::set_constellation(const double xx[])
                         << ", mu_02_max = " << mu_02_max << std::endl;
         }
 //I start imposing that g(x)>0;
-        if(b>0) mu_02_min = std::max(-1., -a/b);
-        else if(b<0) mu_02_max = std::min( 1., -a/b);
+        if(b>0) mu_02_min = std::max(-1.L, -a/b);
+        else if(b<0) mu_02_max = std::min( 1.L, -a/b);
         else //b==0
         {
             if(a<0.)//no valid points
@@ -382,7 +382,7 @@ bool DCintegrand::set_constellation(const double xx[])
 //See Numerical Recipes 5.6
                 if(a*b < 0)
                 {
-                    double q = -(a*b - sqrt(Disc2));
+                    long double q = -(a*b - sqrt(Disc2));
                     mu_p = q/(b*b + c*c);
                     mu_m = (a*a - c*c == 0.) ?
                             0. :
@@ -390,7 +390,7 @@ bool DCintegrand::set_constellation(const double xx[])
                 }
                 else
                 {
-                    double q = -(a*b + sqrt(Disc2));
+                    long double q = -(a*b + sqrt(Disc2));
                     mu_m = q/(b*b + c*c);
                     mu_p = (a*a - c*c == 0.) ?
                             0. :
@@ -484,8 +484,8 @@ bool DCintegrand::set_constellation(const double xx[])
             std::cerr << "    initial mu_02_min = " << mu_02_min 
                     << ", mu_02_max = " << mu_02_max << std::endl;
         }
-        if(b>0.) mu_02_min = std::max(-a/b,-1.);
-        if(b<0.) mu_02_max = std::min(-a/b, 1.);
+        if(b>0.) mu_02_min = std::max(-a/b,-1.L);
+        if(b<0.) mu_02_max = std::min(-a/b, 1.L);
         
         if(dbg>4)
             {
@@ -495,7 +495,7 @@ bool DCintegrand::set_constellation(const double xx[])
         
 //if Discriminant <= 0 this is the only condition.
 //else I might have to enlarge the domain.
-        double Disc2 = c*c*(b*b + c*c - a*a);
+        long double Disc2 = c*c*(b*b + c*c - a*a);
         if(Disc2 > 0.)
         {
             double mu_m, mu_p;
@@ -503,9 +503,9 @@ bool DCintegrand::set_constellation(const double xx[])
             if( Disc2 < a*b*a*b/4. )
             {
                 mu_m =   (-a*b - sqrt(Disc2))/(b*b + c*c) 
-                        + std::min(DC_FUN_W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
+                        + std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/10.));
                 mu_p =   (-a*b + sqrt(Disc2))/(b*b + c*c) 
-                        - std::min(DC_FUN_W1_CORRECTION, sqrt(Disc2)/(b*b + c*c)/10.);
+                        - std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/10.));
             }
             else
             {
@@ -825,7 +825,7 @@ bool DCintegrand::set_G()
         
     if(dbg>6)
     {
-        printf("---\nG here:\n  eps = %f\n  alpha_e1 = %f\n  alpha_01 = %f\n  alpha_12 = %f\n  Om0 = %f\n  w2 = %f\n---\n",
+        printf("---\nG here:\n  eps = %f\n  alpha_e1 = %Lf\n  alpha_01 = %Lf\n  alpha_12 = %Lf\n  Om0 = %f\n  w2 = %f\n---\n",
               dcp.eps, alpha_e1, alpha_01, alpha_12, dcp.Om0, dcp.w2);
     }
 
@@ -887,24 +887,24 @@ bool DCintegrand::set_Jacobian()
 //---------------------------------------------------------------------------------------
 void DCintegrand::set_alphas()
 {
-    double mu_e1 =   cst.mu_e0 * cst.mu_01
+    long double mu_e1 =   cst.mu_e0 * cst.mu_01
                    + cos(cst.phie - cst.phi1) * sqrt(1.-cst.mu_e0*cst.mu_e0)
                                               * sqrt(1.-cst.mu_01*cst.mu_01);
                                
-    double mu_e2 =   cst.mu_e0 * cst.mu_02
+    long double mu_e2 =   cst.mu_e0 * cst.mu_02
                    + cos(cst.phie) * sqrt(1.-cst.mu_e0*cst.mu_e0)
                                    * sqrt(1.-cst.mu_02*cst.mu_02);
                                
-    double mu_12 =   cst.mu_01 * cst.mu_02
+    long double mu_12 =   cst.mu_01 * cst.mu_02
                    + cos(cst.phi1) * sqrt(1.-cst.mu_01*cst.mu_01)
                                    * sqrt(1.-cst.mu_02*cst.mu_02);
                                
-    alpha_e0 = 1.- dcp.beta * cst.mu_e0;
-    alpha_e1 = 1.- dcp.beta * mu_e1;
-    alpha_e2 = 1.- dcp.beta * mu_e2;
-    alpha_01 = 1.- cst.mu_01;
-    alpha_02 = 1.- cst.mu_02;
-    alpha_12 = 1.- mu_12;
+    alpha_e0 = 1.L- dcp.beta * cst.mu_e0;
+    alpha_e1 = 1.L- dcp.beta * mu_e1;
+    alpha_e2 = 1.L- dcp.beta * mu_e2;
+    alpha_01 = 1.L- cst.mu_01;
+    alpha_02 = 1.L- cst.mu_02;
+    alpha_12 = 1.L- mu_12;
         
     return;
 }
@@ -924,7 +924,7 @@ bool DCintegrand::set_w1()
 
 //w1 is not only bounded from below: it must also not exceed the total energy 
 //of the initial system.
-    double w1_max =   1.
+    long double w1_max =   1.
                     + 1./sqrt(1.-dcp.beta*dcp.beta) /dcp.Om0
                     - dcp.w2 
                     - 1./dcp.Om0;
@@ -935,6 +935,9 @@ bool DCintegrand::set_w1()
         return true;
     }
     else if(w1 < dcp.wmin * DC_FUN_WMINSLACK)
+//if true, the code exits with error
+//if w1 in [wmin*slack, wmin], we forgive it as it comes from numerical noise, and set
+//the integrand to 0.
     {
         if(is_negw1expected)
         {
@@ -945,10 +948,9 @@ bool DCintegrand::set_w1()
         }
         else
         {    
-            printerror("w1 < wmin");
-            
-                        
-            std::cerr << std::setprecision(15) 
+            std::stringstream errormess;
+            errormess << "w1 < wmin"                   
+             << std::setprecision(15) 
                       << "w1 = " << w1 << std::endl
                       << "numerator= " << alpha_e0 * dcp.eps
                                           - dcp.w2 * alpha_e2 * dcp.eps
@@ -957,18 +959,26 @@ bool DCintegrand::set_w1()
                                               + alpha_01 * dcp.Om0
                                               - dcp.w2 * alpha_12 * dcp.Om0
                       << std::endl;
-            printf("  alpha_e0 = %f\n  alpha_e1 = %f\n  alpha_e2 = %f\n  alpha_01 = %f\n  alpha_02 = %f\n  alpha_12 = %f\n  Om0 = %f\n  w2 = %.15f\n",
-                    alpha_e0, alpha_e1, alpha_e2, alpha_01, alpha_02, alpha_12, dcp.Om0, dcp.w2);
             
-            std::cerr << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-            std::cerr << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-            std::cerr << "  mu_e0_min= " << mu_e0_min << ",\t" 
+            errormess
+            << "  alpha_e0 = " << alpha_e0
+            << "\n  alpha_e1 = " << alpha_e1
+            << "\nalpha_e2 = " << alpha_e2
+            << "\nalpha_01 = " << alpha_01
+            << "\nalpha_02 = " << alpha_02
+            << "\nalpha_12 = " << alpha_12
+            << "\nOm0 = " << dcp.Om0
+            << "\nw2 = " << dcp.w2
+            
+             << "\t\t\t\t\tphie= " << cst.phie << std::endl
+             << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl
+             << "  mu_e0_min= " << mu_e0_min << ",\t" 
                       << "mu_e0_max= " << mu_e0_max << ",\t"
-                      << "mu_e0= "     << cst.mu_e0 << std::endl;
-            std::cerr << "  mu_01_min= " << mu_01_min << ",\t" 
+                      << "mu_e0= "     << cst.mu_e0 << std::endl
+             << "  mu_01_min= " << mu_01_min << ",\t" 
                       << "mu_01_max= " << mu_01_max << ",\t"
-                      << "mu_01= "     << cst.mu_01 << std::endl;
-            std::cerr << std::setprecision(15) 
+                      << "mu_01= "     << cst.mu_01 << std::endl
+             << std::setprecision(15) 
                       << "  mu_02_min= " << mu_02_min << ",\t" 
                       << "mu_02_max= " << mu_02_max << ",\t"
                       << "mu_02= "     << cst.mu_02 << std::endl;
@@ -996,7 +1006,7 @@ bool DCintegrand::set_w1()
                              - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
                             );
                       
-            std::cerr << "\neps= " << dcp.eps << "\tbeta= " << dcp.beta  
+            errormess << "\neps= " << dcp.eps << "\tbeta= " << dcp.beta  
             << "\na= " << a
             << "\nb= " << b                   
             << "\nc= " << c
@@ -1005,6 +1015,8 @@ bool DCintegrand::set_w1()
             << "\nB= " << 2.*a*b
             << "\nC= " << a*a*(1.- c*c/a/a)
                    << std::endl;
+
+            printerror(errormess.str());
             
             return true;
         }
@@ -1054,17 +1066,17 @@ void DCintegrand::set_moment()
 //---------------------------------------------------------------------------------------
 void DCintegrand::set_auxiliaryvariables()
 {
-    double kappa1 =     w1 * alpha_e1 * dcp.eps * dcp.Om0;
-    double kappa2 = dcp.w2 * alpha_e2 * dcp.eps * dcp.Om0;
-    double kappa3 =        - alpha_e0 * dcp.eps * dcp.Om0;
+    long double kappa1 =     w1 * alpha_e1 * dcp.eps * dcp.Om0;
+    long double kappa2 = dcp.w2 * alpha_e2 * dcp.eps * dcp.Om0;
+    long double kappa3 =        - alpha_e0 * dcp.eps * dcp.Om0;
     
-    double tau1 =        - w1 * alpha_01 * dcp.Om0*dcp.Om0;
-    double tau2 =    - dcp.w2 * alpha_02 * dcp.Om0*dcp.Om0;
-    double tau3 = w1 * dcp.w2 * alpha_12 * dcp.Om0*dcp.Om0;
+    long double tau1 =        - w1 * alpha_01 * dcp.Om0*dcp.Om0;
+    long double tau2 =    - dcp.w2 * alpha_02 * dcp.Om0*dcp.Om0;
+    long double tau3 = w1 * dcp.w2 * alpha_12 * dcp.Om0*dcp.Om0;
     
-    double kappabar1 = - kappa1 + tau1 + tau3;
-    double kappabar2 = - kappa2 + tau2 + tau3;
-    double kappabar3 = - kappa3 + tau1 + tau2;
+    long double kappabar1 = - kappa1 + tau1 + tau3;
+    long double kappabar2 = - kappa2 + tau2 + tau3;
+    long double kappabar3 = - kappa3 + tau1 + tau2;
     
     rho =   kappa1/kappabar1 + kappa2/kappabar2 + kappa3/kappabar3
           + kappabar1/kappa1 + kappabar2/kappa2 + kappabar3/kappa3;
@@ -1155,16 +1167,17 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
         double EPSABS = 1.e-15;//requested absolute precision. Let's be conservative.
         int VERBOSE = std::min(std::max(vrb-2,0),3);
-        //int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
-        int FLAGS = 8;//to save statefile
+        int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
+//         int FLAGS = 8;//to save statefile
         int SEED = 0;//0=Sobol, !0=Pseudo-random chosen with FLAGS
-        int MINEVAL = 10000000;
+        int MINEVAL = 50000;
         int MAXEVAL = 100000000;
         //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
         int NNEW = 1000;
         int NMIN = 2;
         double FLATNESS = 10.;
-        char STATEFILE[] = "output/teststatefile";//don't store internal state
+//         char STATEFILE[] = "output/teststatefile";
+        char STATEFILE[] = "";//don't store internal state
         void *SPIN = NULL;//CUBA takes the trash out like a big boy.
         
         Suave(NDIM, NCOMP, Integrand, &dcpar, NVEC,
@@ -1175,7 +1188,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         
         if(*fail)
         {
-            if(*fail >= 0) return true;
+            if(*fail == -99) return true;
             printthickline();
             std::cout << " ATTENTION: SUAVE fail detected\n";
             printthickline();

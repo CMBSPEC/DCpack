@@ -33,37 +33,33 @@ class DCintegrand
     DCparams dcp;
     constellation cst;
     
-    double integrand, Jacobian;
-    double Normalization; //Normalize the DC emissivity by the Lightmann limit emissivity
+    long double integrand, Jacobian;
+    long double Normalization; //Normalize the DC emissivity by the Lightmann limit emissivity
     
-    double X, G, Omegas;
+    long double X, G, Omegas;
     bool set_X();
     bool set_G();
     bool set_Omegas();
     bool set_Jacobian();
     
-    double rho, A, B, a, b, c, x, z;
+    long double rho, A, B, a, b, c, x, z;
     void set_auxiliaryvariables();
     
-    double alpha_e0, alpha_e1, alpha_e2;
-    double alpha_01, alpha_02, alpha_12;
+    long double alpha_e0, alpha_e1, alpha_e2;
+    long double alpha_01, alpha_02, alpha_12;
     void set_alphas();
     
-    double w1;
+    long double w1;
     bool set_w1();
     
     double moment;
     void set_moment();
     
-    double phie_min;
-    double phie_max;
+    double phie_min, phie_max;
     
-    double mu_e0_min;
-    double mu_e0_max;
-    double mu_01_min;
-    double mu_01_max;
-    double mu_02_min;
-    double mu_02_max;
+    double mu_e0_min, mu_e0_max;
+    double mu_01_min, mu_01_max;
+    long double mu_02_min, mu_02_max;
     
     bool is_negw1expected = false;
     
