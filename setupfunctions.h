@@ -8,6 +8,7 @@ struct DCparams
 {
     double eps  = 1.005037815259212;
     double beta = 0.1;
+    double p_mom;
     double Om0  = 0.3;
     double w2   = 0.8;
     double wmin = 1.e-2;

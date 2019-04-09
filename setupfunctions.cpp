@@ -132,7 +132,13 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     else if(fuffa == "beta")
     {
         if_runpars >> dcpar.beta;
-        dcpar.eps= 1./sqrt(1-dcpar.beta*dcpar.beta);
+        dcpar.eps= 1./sqrt(1.-dcpar.beta*dcpar.beta);
+    }
+    else if(fuffa == "p_momentum")
+    {
+        if_runpars >> dcpar.p_mom;
+        dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom -1.);
+        dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
     }
     else goto hasfailed;
     

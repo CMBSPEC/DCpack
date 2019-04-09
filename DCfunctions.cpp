@@ -20,7 +20,7 @@
 #define DC_FUN_W1_CORRECTION 1.e-10
 #define DC_FUN_TOLERANCE 1.e-9
 #define DC_FUN_MAXITERATIONS 100
-#define DC_FUN_WMINSLACK 0.5
+#define DC_FUN_WMINSLACK 0.1
 
 #if REALSIZE == 16
 #include "cubaq.h"
