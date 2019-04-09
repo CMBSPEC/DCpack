@@ -706,6 +706,59 @@ bool DCintegrand::set_integrand()
         return false;
     }
     set_auxiliaryvariables();
+    if(set_Jacobian())
+    {
+        printerror("set_Jacobian failed");
+        return true;
+    }
+    set_moment();
+    
+    if(w1 < 1.e-6)//[TODO] fine tune this value
+    {
+        set_XGOmegas_w1();
+//the integral is already multiplied by 2pi to take into account the trivial 
+//phi2 integration.
+        integrand = 2.*M_PI * Jacobian * XGOmegas_w1 / Normalization;
+        
+        if(integrand < 0.)
+        {
+            std::stringstream errormess;
+            
+            errormess << "integrand is negative\n";
+            
+            errormess << std::setprecision(15) << "w2= " << dcp.w2
+                    << ",\tset_XGOmegas_w1= " << XGOmegas_w1 << std::endl
+                    << "A: " << XGOmegas_w1_dbg_A
+                    << "\nB: " << XGOmegas_w1_dbg_B
+                    << "\nC: " << XGOmegas_w1_dbg_C
+                    << "\nD: " << XGOmegas_w1_dbg_D
+                    << "\nE: " << XGOmegas_w1_dbg_E << std::endl;
+        
+            errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+            errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+            errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                    << "mu_e0_max= " << mu_e0_max << ",\t"
+                    << "mu_e0= "     << cst.mu_e0 << std::endl;
+            errormess << "  mu_01_min= " << mu_01_min << ",\t" 
+                    << "mu_01_max= " << mu_01_max << ",\t"
+                    << "mu_01= "     << cst.mu_01 << std::endl;
+            errormess << "  mu_02_min= " << mu_02_min << ",\t" 
+                    << "mu_02_max= " << mu_02_max << ",\t"
+                    << "mu_02= "     << cst.mu_02 << std::endl;
+            errormess << "w1= " << w1 << std::endl;      
+            
+            printerror(errormess.str());
+            return true;
+                    
+//             integrand = 0;//in this specific regime, if the integrand is negative it is
+//                           //for cathastrophic cancellations near the boundaries.
+//                           //Since this happen in a measure-0 domain, we can safely neglect
+//                           //these points
+//             return false;
+        }
+    }
+    
+    
     if(set_X())
     {
         printerror("set_X failed");
@@ -721,12 +774,6 @@ bool DCintegrand::set_integrand()
         printerror("set_Omegas failed");
         return true;
     }
-    if(set_Jacobian())
-    {
-        printerror("set_Jacobian failed");
-        return true;
-    }
-    set_moment();
     
     if(dbg>3)
     {
@@ -1776,6 +1823,71 @@ bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, dou
     }
     
     return false;
+}
+
+//---------------------------------------------------------------------------------------
+void DCintegrand::set_XGOmegas_w2()
+{
+    XGOmegas_w2 = 
+    (-2*Power(dcp.Om0,2)*(2*Power(alpha_e0,2)*Power(alpha_e1,3)*Power(dcp.eps,5) + Power(alpha_01,3)*dcp.Om0 + 2*alpha_01*alpha_e0*Power(alpha_e1,2)*Power(dcp.eps,3)*(-1 + alpha_e0*dcp.eps*dcp.Om0) + Power(alpha_01,2)*alpha_e1*dcp.eps*Power(-1 + alpha_e0*dcp.eps*dcp.Om0,2))*
+     (Power(alpha_12,2)*Power(alpha_e0,2)*Power(dcp.eps,2) - 2*alpha_12*alpha_e0*dcp.eps*(alpha_02*alpha_e1*dcp.eps + alpha_01*alpha_02*dcp.Om0 - alpha_01*alpha_e0*alpha_e2*Power(dcp.eps,2)*dcp.Om0) + 
+       (alpha_e1*dcp.eps + alpha_01*dcp.Om0)*(-2*alpha_01*alpha_e0*Power(alpha_e2,2)*Power(dcp.eps,3) - 2*alpha_01*alpha_02*alpha_e0*alpha_e2*Power(dcp.eps,2)*dcp.Om0 + Power(alpha_02,2)*(alpha_e1*dcp.eps + alpha_01*dcp.Om0))))/
+   (alpha_e0*Power(alpha_e1,2)*Power(alpha_e2,2)*Power(dcp.eps,6)*Power(alpha_e1*dcp.eps + alpha_01*dcp.Om0,3)*Power(alpha_e1*dcp.eps*(alpha_e2*dcp.eps + alpha_02*dcp.Om0) + dcp.Om0*(-(alpha_12*alpha_e0*dcp.eps) + alpha_01*alpha_e2*dcp.eps + alpha_01*alpha_02*dcp.Om0),2)*dcp.Om0*dcp.w2);
+    
+    if(dbg>6)
+    {
+        std::cout << "---\nXGOmegas_w2 here:"
+                  << "  w1= " << w1 << "\n  w2= " << dcp.w2 
+                  << "\n  Om0= " << dcp.Om0 
+                  << "\n  XGOmegas_w2= " << XGOmegas_w2 << "\n---\n";
+    }
+    return;
+}
+
+//---------------------------------------------------------------------------------------
+void DCintegrand::set_XGOmegas_w1()
+{
+    double aa = dcp.Om0*dcp.w2/(dcp.eps*dcp.Om0*dcp.Om0*w1);
+    
+    double bb =
+    1./(alpha_e1*dcp.eps + alpha_01*dcp.Om0 - alpha_12*dcp.Om0*dcp.w2);
+    
+    XGOmegas_w1_dbg_A =
+    8/(alpha_e1*dcp.eps*(alpha_e1*dcp.eps + alpha_01*dcp.Om0 - alpha_12*dcp.Om0*dcp.w2));
+    
+    XGOmegas_w1_dbg_B =
+    - 2*(-(alpha_e0*dcp.eps*dcp.Om0) + alpha_e2*dcp.eps*dcp.Om0*dcp.w2)*(1/(Power(alpha_e1,2)*Power(dcp.eps,2)) + Power(alpha_e1*dcp.eps + alpha_01*dcp.Om0 - alpha_12*dcp.Om0*dcp.w2,-2));
+    
+    XGOmegas_w1_dbg_C =
+    -(2*(-2 - alpha_e0*dcp.eps*dcp.Om0 + alpha_e2*dcp.eps*dcp.Om0*dcp.w2)*(-3 - (alpha_01*dcp.Om0)/(alpha_e1*dcp.eps) - (alpha_e2*dcp.eps)/(alpha_e2*dcp.eps + alpha_02*dcp.Om0) + (alpha_12*dcp.Om0*dcp.w2)/(alpha_e1*dcp.eps) + (alpha_e0*dcp.eps)/(-(alpha_e0*dcp.eps) + alpha_02*dcp.Om0*dcp.w2) - (alpha_e1*dcp.eps)/(alpha_e1*dcp.eps + alpha_01*dcp.Om0 - alpha_12*dcp.Om0*dcp.w2) + 
+            (alpha_02*(-(alpha_e0*dcp.Om0) + alpha_e2*dcp.Om0*dcp.w2))/(alpha_e0*alpha_e2*dcp.eps)))/(alpha_e1*dcp.eps*(alpha_e1*dcp.eps + alpha_01*dcp.Om0 - alpha_12*dcp.Om0*dcp.w2));
+            
+    XGOmegas_w1_dbg_D =  
+    2*((alpha_e0*dcp.Om0 - alpha_e2*dcp.Om0*dcp.w2)/(alpha_e0*alpha_e1*alpha_e2*Power(dcp.eps,2)*dcp.Om0*dcp.Om0*dcp.w2 + alpha_01*alpha_e0*alpha_e2*dcp.eps*Power(dcp.Om0,2)*dcp.Om0*dcp.w2 - alpha_12*alpha_e0*alpha_e2*dcp.eps*dcp.Om0*Power(dcp.Om0*dcp.w2,2)) + 
+          (2 - alpha_e0*dcp.eps*dcp.Om0 + alpha_e2*dcp.eps*dcp.Om0*dcp.w2)*(1/(alpha_e1*dcp.eps) + 1/(-(alpha_e1*dcp.eps) - alpha_01*dcp.Om0 + alpha_12*dcp.Om0*dcp.w2)) - (1/(alpha_e0*dcp.eps*dcp.Om0 - alpha_02*dcp.Om0*dcp.Om0*dcp.w2) - 1/(alpha_e2*dcp.eps*dcp.Om0*dcp.w2 + alpha_02*dcp.Om0*dcp.Om0*dcp.w2))/(alpha_e1*dcp.eps))*
+        (-((alpha_e0*dcp.Om0 - alpha_e2*dcp.Om0*dcp.w2)/(alpha_e0*alpha_e1*alpha_e2*Power(dcp.eps,2)*dcp.Om0*dcp.Om0*dcp.w2 + alpha_01*alpha_e0*alpha_e2*dcp.eps*Power(dcp.Om0,2)*dcp.Om0*dcp.w2 - alpha_12*alpha_e0*alpha_e2*dcp.eps*dcp.Om0*Power(dcp.Om0*dcp.w2,2))) + 
+          (1/(alpha_e0*dcp.eps*dcp.Om0 - alpha_02*dcp.Om0*dcp.Om0*dcp.w2) - 1/(alpha_e2*dcp.eps*dcp.Om0*dcp.w2 + alpha_02*dcp.Om0*dcp.Om0*dcp.w2))/(alpha_e1*dcp.eps));
+        
+    XGOmegas_w1_dbg_E =
+    -(4*(-(alpha_e0*dcp.eps*dcp.Om0) + alpha_e2*dcp.eps*dcp.Om0*dcp.w2)*(Power(alpha_e0*dcp.eps*dcp.Om0 - alpha_e2*dcp.eps*dcp.Om0*dcp.w2,2)*(1 + Power(alpha_e0,2)*Power(dcp.eps,2)*Power(dcp.Om0,2) - alpha_02*alpha_e0*dcp.eps*Power(dcp.Om0,2)*dcp.Om0*dcp.w2 + Power(alpha_e2,2)*Power(dcp.eps,2)*Power(dcp.Om0*dcp.w2,2) + 
+               alpha_02*alpha_e2*dcp.eps*dcp.Om0*Power(dcp.Om0*dcp.w2,2)) - 2*dcp.eps*(Power(alpha_e0,2)*dcp.eps*Power(dcp.Om0,2) - alpha_02*alpha_e0*Power(dcp.Om0,2)*dcp.Om0*dcp.w2 + alpha_e2*(alpha_e2*dcp.eps + alpha_02*dcp.Om0)*Power(dcp.Om0*dcp.w2,2)) - 
+            dcp.Om0*dcp.Om0*dcp.w2*(-(alpha_e0*dcp.eps*(2*alpha_e2*dcp.eps + alpha_02*dcp.Om0)) + alpha_02*(alpha_e2*dcp.eps + alpha_02*dcp.Om0)*dcp.Om0*dcp.w2)*
+             (2 + ((1 + alpha_e0*dcp.eps*dcp.Om0 - alpha_e2*dcp.eps*dcp.Om0*dcp.w2)*(Power(alpha_e0,2)*dcp.eps*Power(dcp.Om0,2) - alpha_02*alpha_e0*Power(dcp.Om0,2)*dcp.Om0*dcp.w2 + alpha_e2*(alpha_e2*dcp.eps + alpha_02*dcp.Om0)*Power(dcp.Om0*dcp.w2,2)))/(alpha_e0*dcp.Om0 - alpha_e2*dcp.Om0*dcp.w2))))/
+        (alpha_e0*alpha_e1*alpha_e2*Power(dcp.eps,3)*Power(dcp.Om0,2)*(alpha_e2*dcp.eps + alpha_02*dcp.Om0)*Power(dcp.Om0*dcp.w2,2)*(alpha_e0*dcp.eps - alpha_02*dcp.Om0*dcp.w2)*(alpha_e1*dcp.eps + alpha_01*dcp.Om0 - alpha_12*dcp.Om0*dcp.w2));
+    
+        double cc = XGOmegas_w1_dbg_A + XGOmegas_w1_dbg_B
+                     + XGOmegas_w1_dbg_C + XGOmegas_w1_dbg_D + XGOmegas_w1_dbg_E;
+    
+        XGOmegas_w1 = aa * bb * cc;
+        
+    if(dbg>6)
+    {
+        std::cout << "---\nXGOmegas_w1 here:"
+                  << "  w1= " << w1 << "\n  w2= " << dcp.w2 
+                  << "\n  Om0= " << dcp.Om0 
+                  << "\n  XGOmegas_w1= " << XGOmegas_w1 << "\n---\n";
+    }
+    return;
 }
 
 //--------------------------------------------------------------------------------------------------

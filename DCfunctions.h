@@ -36,11 +36,19 @@ class DCintegrand
     long double integrand, Jacobian;
     long double Normalization; //Normalize the DC emissivity by the Lightmann limit emissivity
     
-    long double X, G, Omegas;
-    bool set_X();
+    long double G, Omegas;
     bool set_G();
     bool set_Omegas();
     bool set_Jacobian();
+    
+    long double X;
+    double XGOmegas_w1;
+    double XGOmegas_w1_dbg_A, XGOmegas_w1_dbg_B, XGOmegas_w1_dbg_C, XGOmegas_w1_dbg_D, XGOmegas_w1_dbg_E;
+    double XGOmegas_w2;
+    bool set_X();
+    void set_XGOmegas_w1();
+    void set_XGOmegas_w2();
+    
     
     long double rho, A, B, a, b, c, x, z;
     void set_auxiliaryvariables();
