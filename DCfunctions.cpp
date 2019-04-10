@@ -713,8 +713,11 @@ bool DCintegrand::set_integrand()
     }
     set_moment();
     
-    if(w1 < 1.e-6)//[TODO] fine tune this value
+    if(false && w1 < 3.e-4)//[TODO] fine tune this value
     {
+        std::cout << w1 << std::endl;
+        exit(1);
+        
         set_XGOmegas_w1();
 //the integral is already multiplied by 2pi to take into account the trivial 
 //phi2 integration.

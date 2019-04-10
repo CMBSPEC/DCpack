@@ -6,9 +6,6 @@
 
 #include "adaptivesampling.h"
 
-#define ADPT_SAMP_IS_LOGX false
-#define ADPT_SAMP_IS_LOGY true
-
 #define ADPT_SAMP_TOLERANCE 1.e-2
 
 bool compare_angles(const sample &a, const sample &b)
@@ -25,6 +22,8 @@ bool compare_xs(const point &a, const point &b)
 
 std::vector <double> adaptive_sampling(const std::vector <double> xs, 
                                        const std::vector <double> ys,
+                                       bool is_log_x,
+                                       bool is_log_y,
                                        bool &fail)
 {
     std::vector <double> new_xs;
@@ -44,8 +43,8 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
     {
         point t;
         
-        t.x = ADPT_SAMP_IS_LOGX ? log(fabs(xs[i])) : xs[i];
-        t.y = ADPT_SAMP_IS_LOGY ? log(fabs(ys[i])) : ys[i];
+        t.x = is_log_x ? log(fabs(xs[i])) : xs[i];
+        t.y = is_log_y ? log(fabs(ys[i])) : ys[i];
         
         old_points.push_back(t);    
     }
@@ -100,7 +99,7 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
 //I sort the vector from the smaller angle to the bigger one
     std::sort(samples.begin(), samples.end(), compare_angles);
 
-    int count = samples.size()/2;
+    int count = samples.size()/3;
     
 //    std::cout << "  " << count << std::endl;
     
@@ -109,16 +108,16 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
         double left_mid_point =  (samples[i].left.x  + 2.*samples[i].here.x)/3.;
         double right_mid_point = (samples[i].right.x + 2.*samples[i].here.x)/3.; 
         
-        new_xs.push_back(left_mid_point);
-        new_xs.push_back(right_mid_point);
+        new_xs.push_back(is_log_x ? exp(left_mid_point) : left_mid_point);
+        new_xs.push_back(is_log_x ? exp(right_mid_point) : right_mid_point);
         
         if(samples[i].angle < 1) //If the angle is particularly sharp I add points
         {
             double left_mid_point =  (2.*samples[i].left.x  + 3.*samples[i].here.x)/5.;
             double right_mid_point = (2.*samples[i].right.x + 3.*samples[i].here.x)/5.; 
             
-            new_xs.push_back(left_mid_point);
-            new_xs.push_back(right_mid_point);
+            new_xs.push_back(is_log_x ? exp(left_mid_point) : left_mid_point);
+            new_xs.push_back(is_log_x ? exp(right_mid_point) : right_mid_point);
         }
     }
     

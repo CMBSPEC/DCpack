@@ -6,6 +6,7 @@
 #include <time.h>
 #include <fstream>
 #include <string.h>
+#include <iomanip>
 
 #include "setupfunctions.h"
 
@@ -181,14 +182,16 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     if(vrb>1)
     {
         std::cout << "The parameters will be read from file\n";
+        std::cout << std::setprecision(15);
         std::cout << " -eps has been set to "    << dcpar.eps  << std::endl;
         std::cout << " -beta has been set to "   << dcpar.beta << std::endl;
+        std::cout << " -p has been set to "   << dcpar.p_mom << std::endl;
         std::cout << " -omega0 has been set to " << dcpar.Om0 << std::endl;
         std::cout << " -w2 has been set to "     << dcpar.w2   << std::endl;
         std::cout << " -wmin has been set to "   << dcpar.wmin << std::endl;
         printfineline();
     }
-    
+        
     return false;
     
     hasfailed:

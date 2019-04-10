@@ -32,10 +32,11 @@ int main(int argc, char *argv[])
     
 //flags specify mode in which the program has to run
     bool is_singlew2 = false;
+    bool is_log_w = false;
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:sbm:o:t:h")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:slbm:o:t:h")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -52,6 +53,10 @@ int main(int argc, char *argv[])
             case 'f':
                 rp.f_name = optarg;
                 rp.is_parsefile=true;
+                break;
+                
+            case 'l':
+                is_log_w = true;
                 break;
                 
             case 's':
@@ -79,6 +84,7 @@ int main(int argc, char *argv[])
                           << "Usage: DCcalc [OPTIONS]\n"
                           << "  -f <file> \tParameter file name\n"
                           << "  -w \t\tIntegrates the emissivity for a single w2 value\n"
+                          << "  -l \t\tUse logarithmically spaced w2\n"
                           << "  -s \t\tUse Suave integration routine (default= Cuhre)\n"
                           << "  -b \t\tUse is_bruteforce mu_02 domain (UNRELIABLE RESULTS)\n"
                           << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
@@ -123,8 +129,10 @@ int main(int argc, char *argv[])
         << (((time(0)-start_time)%3600)%60 ) << "s.\n";*/
         
         std::cout << "The run parameters are\n";
+        std::cout << std::setprecision(15);
         std::cout << "  eps   = " << rp.dcpar.eps  << std::endl;
         std::cout << "  beta  = " << rp.dcpar.beta << std::endl;
+        std::cout << "  p     = " << rp.dcpar.p_mom << std::endl;
         std::cout << "  Om0   = " << rp.dcpar.Om0  << std::endl;
         std::cout << "  w2    = " << rp.dcpar.w2   << std::endl;
         std::cout << "  Ommin = " << rp.dcpar.wmin*rp.dcpar.Om0 << std::endl;
@@ -188,13 +196,25 @@ int main(int argc, char *argv[])
                       << "\nw_max_energy = " << w_max_energy
                       << "\nHence w2 in [" << w2_min << ", " << w2_max << "]\n";
         }
-    
-         for(int i=0; i< rp.num_points; i++)
-//        for(int i=rp.num_points -1; i>= 0; i--)
+        
+        if(!is_log_w)
         {
-            double w2 = (w2_max - w2_min)/(double(rp.num_points) - 1.) * double(i) 
-                        + w2_min;
-            new_w2_batch.push_back(w2);
+            for(int i=0; i< rp.num_points; i++)
+    //        for(int i=rp.num_points -1; i>= 0; i--)
+            {
+                double w2 = (w2_max - w2_min)/(double(rp.num_points) - 1.) * double(i) 
+                            + w2_min;
+                new_w2_batch.push_back(w2);
+            }
+        }
+        else
+        {
+            double spacing = pow(w2_max/w2_min, 1./(double(rp.num_points) - 1.));
+            for(int i=0; i< rp.num_points; i++)
+            {
+                double w2 = w2_min * pow(spacing,i);
+                new_w2_batch.push_back(w2);
+            }
         }
     }
 
@@ -247,8 +267,8 @@ int main(int argc, char *argv[])
 //I prepare the new batch using adaptive sampling
         bool fail;    
         
-        new_w2_batch = adaptive_sampling(v_w2, v_H_w2, fail);
-                                     
+        new_w2_batch = adaptive_sampling(v_w2, v_H_w2, is_log_w, true, fail);
+        
         if(fail)
         {
             std::cerr << "ERROR occurred in adaptive_sampling\n";
