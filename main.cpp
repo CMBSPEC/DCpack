@@ -36,7 +36,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:slbm:o:t:h")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:splbm:o:t:h")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -60,11 +60,15 @@ int main(int argc, char *argv[])
                 break;
                 
             case 's':
-                rp.dcpar.is_cuhre = false;
+                rp.dcpar.is_suave = true;
                 break;
                 
             case 'b':
                 rp.dcpar.is_bruteforce = true;
+                break;
+                
+            case 'p':
+                rp.dcpar.is_patterson = true;
                 break;
                 
             case 'm':
@@ -87,6 +91,7 @@ int main(int argc, char *argv[])
                           << "  -l \t\tUse logarithmically spaced w2\n"
                           << "  -s \t\tUse Suave integration routine (default= Cuhre)\n"
                           << "  -b \t\tUse is_bruteforce mu_02 domain (UNRELIABLE RESULTS)\n"
+                          << "  -p \t\tUse Patterson integration scheme for innermost integral\n"
                           << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculates n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
@@ -106,8 +111,10 @@ int main(int argc, char *argv[])
         
         if(is_singlew2) std::cout << "Running in single w2 mode\n";
         if(rp.dcpar.is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
-        if(rp.dcpar.is_cuhre) std::cout << "Using Cuhre integration scheme\n\n";
-        else std::cout << "Using Suave integration scheme\n\n";
+        if(!rp.dcpar.is_suave) std::cout << "Using Cuhre";
+        else std::cout << "Using Suave";
+        if(rp.dcpar.is_patterson) std::cout << "+Patterson";
+        std::cout << " integration scheme\n\n";
     }
     
 //Creation of output files

@@ -12,9 +12,13 @@
 
 #include "setupfunctions.h"
 #include "DCfunctions.h"
+# include "Patterson.h"
 
 #define DC_FUN_NUMCORES 4
 #define DC_FUN_POINTS_PER_CORE 200000
+
+#define DC_FUN_EPSREL 1.e-3 
+#define DC_FUN_EPSABS 1.e-15
 
 //#define W1_TOL 1.e-5
 #define DC_FUN_W1_CORRECTION 1.e-10
@@ -30,13 +34,13 @@
 #include "cuba.h"
 #endif
 
-//---------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 static int Integrand(const int *ndim, const cubareal xx[],
                      const int *ncomp, cubareal ff[], void *dcpar)
 {
     if(vrb>6)
     {
-        std::cout << "-------------------------------------------------\n";
+        printfineline();
         std::cout << "Starting evaluation of the integrand\n";
     }
 
@@ -51,19 +55,49 @@ static int Integrand(const int *ndim, const cubareal xx[],
         std::cerr << "ERROR occurred in dcint.set_constellation\n";
         return -999;//value used to abort integration in cuba
     }
-            
-    if(dcint.set_integrand())
-    {
-        std::cerr << "ERROR occurred in dcint.set_integrand\n";
-        return -999;//value used to abort integration in cuba
-    }
     
-    ff[0] = dcint.get_integrand();
+    if(*ndim==5)
+    {
+        if(dcint.set_integrand())
+        {
+            std::cerr << "ERROR occurred in dcint.set_integrand\n";
+            return -999;//value used to abort integration in cuba
+        }
+    
+        ff[0] = dcint.get_integrand();
+    }
+    else if(*ndim==4)
+    {
+        double mu_02_min = dcint.get_mu02_min();
+        double mu_02_max = dcint.get_mu02_max();
+
+        ff[0]= Integrate_using_Patterson_adaptive(mu_02_min, mu_02_max,
+                                                  DC_FUN_EPSREL/2., DC_FUN_EPSABS*2.,
+                                                  &DCint_ExternalInt_forwarder,
+                                                  &dcint
+                                                 );
+    }
     
   return 0;
 }
 
-//---------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
+double DCintegrand::set_integrand_ExternalIntegrator(double mu02)
+{
+    cst.mu_02 = mu02;
+    mu_02_min = 0.;//the Jacobian is already been taken care of by Patterson_adaptive
+    mu_02_max = 1.;
+    
+    if(set_integrand())
+    {
+        std::cerr << "ERROR occurred in dcint.set_integrand\n";
+        exit(1);
+    }
+
+    return integrand;
+}
+
+//----------------------------------------------------------------------------------------
 DCintegrand::DCintegrand(void *userdata)
 {
     if(dbg>3)
@@ -91,7 +125,7 @@ DCintegrand::DCintegrand(void *userdata)
     }
 }
 
-//---------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 bool DCintegrand::set_constellation(const double xx[])
 {
     if(dbg>7)
@@ -107,23 +141,23 @@ bool DCintegrand::set_constellation(const double xx[])
         std::cerr << "Setting boundaries and constellation\n";
     }
 
-//=============================================================================
+//========================================================================================
 //  SET phi1
-//=============================================================================
+//========================================================================================
     cst.phi1 = xx[0] * 2. * M_PI;
 
-//=============================================================================
+//========================================================================================
 //  SET mu_01
-//=============================================================================    
+//========================================================================================  
 //I never touch mu_01 boundaries. However this might very much change in the future.
     mu_01_min = -1.;
     mu_01_max =  1.;
     
     cst.mu_01 = (mu_01_max - mu_01_min) * xx[1] + mu_01_min;
     
-//=============================================================================
+//========================================================================================
 //  SET mu_e0
-//=============================================================================
+//========================================================================================
     double w_crit = (1.+dcp.beta)/(1.-dcp.beta + 2.*dcp.Om0/dcp.eps);
     
     if(dcp.w2 < std::min(1., w_crit))//Nothing fancy happens here
@@ -131,7 +165,8 @@ bool DCintegrand::set_constellation(const double xx[])
         mu_e0_min = -1.;
         mu_e0_max =  1.;
     }
-    else if (dcp.w2 < std::max(1., w_crit))//I restrict the boundaries imposing positive w1_numerator
+    else if (dcp.w2 < std::max(1., w_crit))//I restrict the boundaries imposing 
+                                           //positive w1_numerator
     {
         if(dbg>7)
         {
@@ -191,7 +226,8 @@ bool DCintegrand::set_constellation(const double xx[])
                         w1_mu02_b(phie_max, dcp, cst.mu_e0)
                     );
             
-            if(phie_max_val < 0.)//I have to find the new max, otherwise all azimuthal angles are allowed
+            if(phie_max_val < 0.)//I have to find the new max,
+                                 //otherwise all azimuthal angles are allowed
             {
                 if(find_phie_limit(dcp, cst.mu_e0, phie_max, phie_max_val))
                 {
@@ -231,7 +267,8 @@ bool DCintegrand::set_constellation(const double xx[])
                     - dcp.beta * cst.mu_e0
                     + dcp.wmin * dcp.beta * (
                         cst.mu_01 * cst.mu_e0 
-                    + sqrt(1. - cst.mu_01*cst.mu_01) * sqrt(1. - cst.mu_e0*cst.mu_e0) * cos(cst.phi1 - cst.phie)
+                    + sqrt(1. - cst.mu_01*cst.mu_01) * sqrt(1. - cst.mu_e0*cst.mu_e0)
+                      * cos(cst.phi1 - cst.phie)
                     )
                 )
                 + dcp.Om0 * (
@@ -245,9 +282,11 @@ bool DCintegrand::set_constellation(const double xx[])
                 + dcp.Om0 * (1. - dcp.wmin * cst.mu_01)
                 );
 
-    long double c = dcp.w2 * (  dcp.wmin * sqrt(1. - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
-                            - dcp.beta * sqrt(1. - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
-                        );
+    long double c = dcp.w2 *
+                    (
+                         dcp.wmin * sqrt(1. - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
+                        -dcp.beta * sqrt(1. - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
+                    );
 
 //if c==0. then a + b mu >= 0 
     if(c==0. && b>0)
@@ -503,9 +542,9 @@ bool DCintegrand::set_constellation(const double xx[])
             if( Disc2 < a*b*a*b/4. )
             {
                 mu_m =   (-a*b - sqrt(Disc2))/(b*b + c*c) 
-                        + std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/10.));
+                        + std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/100.));
                 mu_p =   (-a*b + sqrt(Disc2))/(b*b + c*c) 
-                        - std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/10.));
+                        - std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/100.));
             }
             else
             {
@@ -832,6 +871,18 @@ bool DCintegrand::set_integrand()
 double DCintegrand::get_integrand()
 {
     return integrand;
+}
+
+//---------------------------------------------------------------------------------------
+double DCintegrand::get_mu02_min()
+{
+    return (double) mu_02_min;
+}
+
+//---------------------------------------------------------------------------------------
+double DCintegrand::get_mu02_max()
+{
+    return (double) mu_02_max;
 }
 
 //---------------------------------------------------------------------------------------
@@ -1172,45 +1223,8 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         std::cout << "w2 = " << std::fixed << std::setprecision(12) << dcpar.w2 << std::endl;
     }
 
-    if(dcpar.is_cuhre)
-    {
-        int NDIM = 5;//number of dimensions of the integral
-        int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
-        int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
-        double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
-        double EPSABS = 1.e-15;//requested absolute precision. Let's be conservative.
-        int VERBOSE = std::min(std::max(vrb-2,0),3);
-        int FLAGS = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
-        int MINEVAL = 0;
-        int MAXEVAL = 100000000;
-        //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
-        int KEY = 0;//cuhre cubature rule set to default.
-        char STATEFILE[] = "";//don't store internal state
-        void *SPIN = NULL;//CUBA takes the trash out like a big boy.
-
-        Cuhre(NDIM, NCOMP, Integrand, &dcpar, NVEC,
-                EPSREL, EPSABS, VERBOSE | FLAGS,
-                MINEVAL, MAXEVAL, KEY,
-                STATEFILE, SPIN,
-                &nregions, &neval, fail, integral, err, prob);
-        if(*fail)
+    if(dcpar.is_suave)
         {
-            if(*fail == -99) return true;
-            printthickline();
-            std::cout << " ATTENTION: CUHRE fail detected\n";
-            printthickline();
-        }
-
-        if(vrb>1)
-        {
-            printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
-                    nregions, neval, *fail);
-            printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
-                    (double)integral[0], (double)err[0], (double)prob[0]);
-        }
-    }
-    else
-    {
         int NDIM = 5;//number of dimensions of the integral
         int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
         int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
@@ -1252,6 +1266,44 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
                     (double)integral[0], (double)err[0], (double)prob[0]);
         }
     }
+    else//default to cuhre
+    {
+        int ndim = dcpar.is_patterson ? 4 : 5;//number of dimensions of the integral
+        int ncomp = 1;//number of components of the integrand. 1 since it's a scalar
+        int nvec = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
+        double epsrel = DC_FUN_EPSREL;//requested relative precision. Let's be conservative.
+        double epsabs = DC_FUN_EPSABS;//requested absolute precision. Let's be conservative.
+        int verbose = std::min(std::max(vrb-2,0),3);
+        int flags = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
+        int MINEVAL = 0;
+        int MAXEVAL = 100000000;
+        //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
+        int KEY = 0;//cuhre cubature rule set to default.
+        char STATEFILE[] = "";//don't store internal state
+        void *SPIN = NULL;//CUBA takes the trash out like a big boy.
+
+        Cuhre( ndim, ncomp, Integrand, &dcpar, nvec,
+                epsrel, epsabs, verbose | flags,
+                MINEVAL, MAXEVAL, KEY,
+                STATEFILE, SPIN,
+                &nregions, &neval, fail, integral, err, prob);
+        if(*fail)
+        {
+            if(*fail == -99) return true;
+            printthickline();
+            std::cout << " ATTENTION: CUHRE fail detected\n";
+            printthickline();
+        }
+
+        if(vrb>1)
+        {
+            printf("CUHRE RESULT:\tnregions %d\tneval %d\tfail %d\n",
+                    nregions, neval, *fail);
+            printf("CUHRE RESULT:\t%.8f +- %.8f\tp = %.3f\n",
+                    (double)integral[0], (double)err[0], (double)prob[0]);
+        }
+    }
+
 
     *H_w2 = integral[0];
     *error = err[0];
@@ -1678,13 +1730,13 @@ bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r)
     return false;
 }
 
-//--------------------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 double Power(double base, double exp)
 {
     return pow(base, exp);    
 }
 
-//--------------------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 double Power(double base, int exp)
 {
     if(exp==0) return 1.;
@@ -1695,7 +1747,13 @@ double Power(double base, int exp)
     else return pow(base, exp);    
 }
 
-//--------------------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
+double DCint_ExternalInt_forwarder(double mu02, void* context)
+{
+    return static_cast<DCintegrand*>(context)->set_integrand_ExternalIntegrator(mu02);
+}
+
+//----------------------------------------------------------------------------------------
 bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, double phie_neg_val)
 {
     //Brent algorithm in disguise
@@ -1893,7 +1951,7 @@ void DCintegrand::set_XGOmegas_w1()
     return;
 }
 
-//--------------------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 
 
 
