@@ -17,8 +17,9 @@ struct DCparams
     int n_moment_mu01 = 0;
     int n_moment_mu02 = 0;
     
-    bool is_cuhre = true;
+    bool is_suave = false;
     bool is_bruteforce = false;
+    bool is_patterson = false;
 };
 
 class runparams

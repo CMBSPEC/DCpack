@@ -94,6 +94,16 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         }
     }
     
+    if(dcpar.is_suave)
+    {
+        of_sstr << "_SUAVE";
+    }
+    
+    if(dcpar.is_patterson)
+    {
+        of_sstr << "_Patterson";
+    }
+    
     of_sstr << ".dat";
 
 //If a file with the same name already exists the program stops. 

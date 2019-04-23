@@ -28,6 +28,11 @@ class DCintegrand
     //the integrand takes already into account the 2pi factor 
     //from the trivial phi2 integration, and the jacobian.
     double get_integrand();
+        
+    double get_mu02_min();
+    double get_mu02_max();
+    
+    double set_integrand_ExternalIntegrator(double mu02);
 
   private:
     DCparams dcp;
@@ -76,6 +81,8 @@ class DCintegrand
 };
 
 bool DCintegrator(DCparams, double *, double *, double *, int *);
+
+double DCint_ExternalInt_forwarder(double mu02, void* context);
 
 std::tuple<double, double> w1_mu02_a(const double mue, const DCparams dcp);
 std::tuple<double, double> w1_mu02_b(const double mue, const DCparams dcp);
