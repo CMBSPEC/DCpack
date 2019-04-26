@@ -20,6 +20,7 @@ struct DCparams
     bool is_suave = false;
     bool is_bruteforce = false;
     bool is_patterson = false;
+    bool is_conditionalKernel = false;
 };
 
 class runparams
