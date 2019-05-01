@@ -30,6 +30,7 @@ class runparams
     
     std::string f_name = "defaultoutputfile.dat";
     bool is_parsefile=false;
+    bool is_experimental=false;
     
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin

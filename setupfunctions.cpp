@@ -104,11 +104,17 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         of_sstr << "_Patterson";
     }
     
+    if(dcpar.is_conditionalKernel)
+    {
+        of_sstr << "_CondKern";
+    }
+    
     of_sstr << ".dat";
 
-//If a file with the same name already exists the program stops. 
+//If a file with the same name already exists the program stops
+//unless we run in experimental mode
     std::ifstream f(of_sstr.str().c_str());
-    if(f.good())
+    if(f.good() && !is_experimental)
     {
         printerror("an output file with the same name already exist (you are welcome ;))");
         return true;

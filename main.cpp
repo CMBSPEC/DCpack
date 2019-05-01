@@ -36,7 +36,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:splkbm:o:t:h")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:splkbm:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -86,6 +86,10 @@ int main(int argc, char *argv[])
             case 't':
                 rp.dcpar.n_moment_mu02 = atoi(optarg);
                 break;
+            
+            case 'e':
+                rp.is_experimental = true;
+                break;
                 
             case 'h':
                 std::cout << "Calculates DC scattering emissivity (a.k.a. single photon kernel).\n"
@@ -102,7 +106,8 @@ int main(int argc, char *argv[])
                           << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
                           << "  -d <int>  \tDebug level\n"
                           << "  -v <int>  \tVerbosity level\n"
-                          << "  -h\t\tShow this help text and exit\n";
+                          << "  -e \t\tExperimental mode automatically overwrite output file\n"
+                          << "  -h \t\tShow this help text and exit\n";
                 return 0;
         }
     }
