@@ -149,10 +149,7 @@ DCintegrand::DCintegrand(void *userdata)
     
 //w1 is not only bounded from below: it must also not exceed the total energy 
 //of the initial system.
-    w1_max =   1.
-             + dcp.eps /dcp.Om0
-             - dcp.w2 
-             - 1./dcp.Om0;
+    w1_max = 1. + dcp.eps /dcp.Om0 - dcp.w2 - 1./dcp.Om0;
     
     if(dbg>3)
     {
@@ -753,6 +750,12 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
 //----------------------------------------------------------------------------------------
 bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
 {
+    if(dcp.is_bruteforce)
+    {
+        w1 = (w1_max - w1_min) * xx4 + w1_min;
+        return false;
+    }
+    
     w1_min = dcp.wmin;
     
     double fmin = Discriminant_w1_lim(w1_min).first;
