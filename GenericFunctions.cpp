@@ -220,7 +220,7 @@ bool NewtonRaphson(std::pair<double, double> (*fdfx)(double, void *), void *user
             root -= dx;
         }
         
-        if(fabs(dx) < eps) return false;
+        if(fabs(dx) < eps*root) return false;
         
         fdfa = fdfx(root, userdata);
         
@@ -233,6 +233,8 @@ bool NewtonRaphson(std::pair<double, double> (*fdfx)(double, void *), void *user
             a = root;
         }
     }
+    
+    std::cout <<  a << " " << b << " " << b-a << " " << eps << std::endl;
     
     return true;
 }
@@ -259,9 +261,9 @@ bool dBrent(double ax, double bx, double cx,
     double fx, fw, fv;
     double dfx, dfw, dfv;
     
-    std::pair<double, double> temp = fdfx(x, userdata);
-    
     x= w= v= bx;
+    
+    std::pair<double, double> temp = fdfx(x, userdata);
     fw= fv= fx= std::get<0>(temp);
     dfw= dfv= dfx= std::get<1>(temp);
     
@@ -348,7 +350,7 @@ bool dBrent(double ax, double bx, double cx,
             std::pair<double, double> temp = fdfx(u, userdata);
             fu= std::get<0>(temp);
             dfu= std::get<1>(temp);
-// If the minimum step in the downhilldirection takes us uphill, thenwe are done.
+// If the minimum step in the downhill direction takes us uphill, then we are done.
             if (fu > fx) 
             {
                 xmin= x;

@@ -68,6 +68,7 @@ class DCintegrand
     
     long double w1;
     std::vector<long double> mu_02_of_w1;
+    long double A1_mu02, A2_mu02;
     bool set_w1();
     bool set_mu02();
     

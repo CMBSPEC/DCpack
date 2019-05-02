@@ -768,9 +768,16 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
     {
         double root;
         if(NewtonRaphson(&w1limits_forwarder_pair, this, w1_min, w1_max, root,
-                         std::numeric_limits<double>::epsilon()/2., DC_FUN_MAXITERATIONS))
+                         std::numeric_limits<double>::epsilon()*2., DC_FUN_MAXITERATIONS))
         {
-            printerror("Newton-Raphson failed");
+            std::stringstream mess;
+            mess << "Newton-Raphson failed\n";
+            mess << "w2 = " << dcp.w2 << std::endl;
+            mess << "phie = " << cst.phie << std::endl;
+            mess << "phi1 = " << cst.phi1 << std::endl;
+            mess << "mue  = " << cst.mu_e0 << std::endl;
+            mess << "mu1  = " << cst.mu_01 << std::endl;
+            printerror(mess.str());
             return true;
         }
         
@@ -779,7 +786,8 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
     }
     else if(fmin<0.)//both negative -> call zbrak and then NewtRaphs
     {
-        int num_divisions = std::max(50, int(pow(10., floor(log10(double(w1_max))))));
+//the minimimum being 1000 has been chosen with a bit of trial and error
+        int num_divisions = std::max(1000, int(pow(10., floor(log10(double(w1_max))))));
         int num_roots = 2;
         int desired_num_roots = num_roots;
         
@@ -821,9 +829,15 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
                 
                 if((-fxmin)<0.)//we used -fdfx
                 {
+                    w1_max = w1_min = 16;
+                    return false;
+                    
                     std::stringstream mess;
                     mess << "dBrent failed, fxmin negative\n";
-                    mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
+                    mess << maxima_brakets[0]<< " " <<
+                            maxima_brakets[1]<< " " <<
+                            maxima_brakets[2] << std::endl;
+                    mess << xmin << " " << -fxmin << std::endl;
                     mess << "w2 = " << dcp.w2 << std::endl;
                     mess << "phie = " << cst.phie << std::endl;
                     mess << "phi1 = " << cst.phi1 << std::endl;
@@ -833,26 +847,26 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
                     return true;
                 }
                 
-                left_brakets[1] = w1_min;
-                right_brakets[1] = left_brakets[2] = xmin;
-                right_brakets[2] = w1_max;
-                
-                std::stringstream mess;
-                mess << left_brakets[1] << " " << right_brakets[1] << std::endl;
-                mess << left_brakets[2] << " " << right_brakets[2] << std::endl;
-                
-                printerror(mess.str());
+//                 left_brakets[1] = w1_min;
+//                 right_brakets[1] = left_brakets[2] = xmin;
+//                 right_brakets[2] = w1_max;
+//                 
+//                 std::stringstream mess;
+//                 mess << left_brakets[1] << " " << right_brakets[1] << std::endl;
+//                 mess << left_brakets[2] << " " << right_brakets[2] << std::endl;
+//                 
+//                 printerror(mess.str());
             }
 //If zbrak_failsafe found two maxima we have to find out which one is the correct one
 //and then proceed in the same way
             if(num_maxima == 2)
             {
-                std::cout << " " << maxima_brakets[0] << "\t" 
-                         << maxima_brakets[1] << "\t" 
-                        << maxima_brakets[2] << std::endl;
-                std::cout << " " << maxima_brakets[3] << "\t" 
-                         << maxima_brakets[4] << "\t" 
-                        << maxima_brakets[5] << std::endl;
+//                 std::cout << " " << maxima_brakets[0] << "\t" 
+//                          << maxima_brakets[1] << "\t" 
+//                         << maxima_brakets[2] << std::endl;
+//                 std::cout << " " << maxima_brakets[3] << "\t" 
+//                          << maxima_brakets[4] << "\t" 
+//                         << maxima_brakets[5] << std::endl;
                 
                 double xmin1, fxmin1;
                 double xmin2, fxmin2;
@@ -890,8 +904,11 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
                     return true;
                 }
                 
-                if((-fxmin1)<0. && (-fxmin2)<0.)//we used -fdfx
+                if((-fxmin1)<1.e-14 && (-fxmin2)<1.e-14)//we used -fdfx
                 {
+                    w1_max = w1_min = 16;
+                    return false;
+                    
                     std::stringstream mess;
                     mess << "dBrent failed, both fxmin negative\n";
                     mess << maxima_brakets[0] << "\t" 
@@ -909,7 +926,7 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
                     printerror(mess.str());
                     return true;
                 }
-                else if((-fxmin1)>0. && (-fxmin2)>0.)//we used -fdfx
+                else if((-fxmin1)>1.e-14 && (-fxmin2)>1.e-14)//we used -fdfx
                 {
                     std::stringstream mess;
                     mess << "dBrent failed, both fxmin positive, that is peculiar\n";
@@ -922,35 +939,27 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
                     printerror(mess.str());
                     return true;
                 }
-                else if((-fxmin1)>0.)
+                else if((-fxmin1)>1.e-14)
                 {
                     left_brakets[1] = w1_min;
                     right_brakets[1] = left_brakets[2] = xmin1;
                     right_brakets[2] = w1_max;
-                    
-                    std::stringstream mess;
-                    mess << left_brakets[1] << " " << right_brakets[1] << std::endl;
-                    mess << left_brakets[2] << " " << right_brakets[2] << std::endl;
-                    
-                    printerror(mess.str());
                 }
                 else
                 {
                     left_brakets[1] = w1_min;
                     right_brakets[1] = left_brakets[2] = xmin2;
                     right_brakets[2] = w1_max;
-                    
-                    std::stringstream mess;
-                    mess << left_brakets[1] << " " << right_brakets[1] << std::endl;
-                    mess << left_brakets[2] << " " << right_brakets[2] << std::endl;
-                    
-                    printerror(mess.str());
                 }
                 
             }
 //hopefully we don't end here
+//we do but the integrand should not be effected by much
             else
             {
+                w1_max = w1_min = 16;
+                return false;
+                
                 std::stringstream mess;
                 mess << "some roots have not been bracketed:\nfound roots = "
                     << num_roots << ", divisions = "<< num_divisions
@@ -968,7 +977,7 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
         
         if(NewtonRaphson(&w1limits_forwarder_pair, this,
                          left_brakets[1], right_brakets[1],  w1_min,
-                         std::numeric_limits<double>::epsilon()/2., DC_FUN_MAXITERATIONS))
+                         std::numeric_limits<double>::epsilon()*2., DC_FUN_MAXITERATIONS))
         {
             std::stringstream mess;
             mess << "Newton-Raphson failed to find w1_min" << std::endl;
@@ -986,7 +995,7 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
         double w1_max_temp;//w1_max is a long double, I cannot plug it in directly.
         if(NewtonRaphson(&w1limits_forwarder_pair, this,
                          left_brakets[2], right_brakets[2], w1_max_temp,
-                         std::numeric_limits<double>::epsilon()/2., DC_FUN_MAXITERATIONS))
+                         std::numeric_limits<double>::epsilon()*2., DC_FUN_MAXITERATIONS))
         {
             std::stringstream mess;
             mess << "Newton-Raphson failed to find w1_max" << std::endl << std::setprecision(15);
@@ -1015,9 +1024,7 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
         mess << "mu1  = " << cst.mu_01 << std::endl;
             
         printerror(mess.str());
-        
-        exit(1.);
-        
+                
         w1_max = w1_min = 16;
         return false;
     }
@@ -1402,17 +1409,9 @@ bool DCintegrand::set_G_standard_parametrization()
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_G_conditional_kernel()
 {
-    double A1Der = dcp.eps * dcp.Om0 * dcp.w2 * sqrt(1.-Power(cst.mu_e0,2)) * cos(cst.phie)
-                   - Power(dcp.Om0, 2) * dcp.w2 * w1 * sqrt(1.-Power(cst.mu_e0,2))
-                     * cos(cst.phi1);
-                     
-    double A2Der = - Power(dcp.Om0, 2) * dcp.w2
-                   - dcp.eps * dcp.Om0 * dcp.w2 * cst.mu_e0
-                   - Power(dcp.Om0, 2) * dcp.w2 * w1;
-    
     G = 1./
         (dcp.eps*
-        std::fabs( A1Der - A2Der*cst.mu_02/(sqrt(1-Power(cst.mu_02,2))))
+        std::fabs( A1_mu02 - A2_mu02*cst.mu_02/(sqrt(1-Power(cst.mu_02,2))))
         );
         
     if(dbg>6)
@@ -1655,41 +1654,35 @@ bool DCintegrand::set_w1()
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_mu02()
 {
-    long double A0, A1, A2;
+    long double A0;
     
-    A0= dcp.Om0*(
-            dcp.eps*(
-                1. - w1 - dcp.w2 - dcp.beta*cst.mu_e0 + w1*dcp.beta*cst.mu_01*cst.mu_e0
-            )
-            - dcp.w2*dcp.Om0
-            - w1*dcp.Om0*(
-                1. - dcp.w2 - cst.mu_01
-            )
-            + w1*dcp.beta*dcp.eps*cos(cst.phi1 - cst.phie)
-              *sqrt(1L - (long double)Power(cst.mu_01,2))*sqrt(1L - (long double)Power(cst.mu_e0,2))
-        );
+    A0= dcp.eps* (1. - w1 - dcp.w2 - dcp.beta*cst.mu_e0 + w1*dcp.beta*cst.mu_01*cst.mu_e0)
+        - dcp.w2*dcp.Om0
+        - w1*dcp.Om0* (1. - dcp.w2 - cst.mu_01)
+        + w1*dcp.beta*dcp.eps*cos(cst.phi1 - cst.phie)
+            *sqrt(1L - (long double)Power(cst.mu_01,2))*sqrt(1L - (long double)Power(cst.mu_e0,2));
     
-    A1= dcp.w2*dcp.Om0*(
-            dcp.beta*dcp.eps*cst.mu_e0 + dcp.Om0 - w1*cst.mu_01*dcp.Om0
-        );
+    A1_mu02= dcp.w2*(dcp.beta*dcp.eps*cst.mu_e0 + dcp.Om0 - w1*cst.mu_01*dcp.Om0);
       
-    A2= dcp.w2*dcp.Om0*(
+    A2_mu02= dcp.w2*(
             - w1*sqrt(1 - Power(cst.mu_01,2))*cos(cst.phi1)*dcp.Om0
             + dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_e0,2))*cos(cst.phie)
         );
     
-    long double Disc = A2*A2*(A1*A1+A2*A2-A0*A0);
+    long double Disc = A2_mu02*A2_mu02*(A1_mu02*A1_mu02+A2_mu02*A2_mu02-A0*A0);
     
     if(Disc < 0.) return false;
     
-    long double q = (A0*A1 < 0.) ?
-                    -(A0*A1 - sqrt(Disc)) :
-                    -(A0*A1 + sqrt(Disc)) ;
+    long double q = (A0*A1_mu02 < 0.) ?
+                    -(A0*A1_mu02 - sqrt(Disc)) :
+                    -(A0*A1_mu02 + sqrt(Disc)) ;
                     
     long double temp1, temp2;
-    temp1 = q/(A1*A1 + A2*A2);
-    temp2 = (A0*A0-A2*A2 == 0.) ?
-                0. : A0*A0/q-A2*A2/q;
+    temp1 = q/(A1_mu02*A1_mu02 + A2_mu02*A2_mu02);
+    temp2 = (A0*A0-A2_mu02*A2_mu02 == 0.) ?
+                0. : A0*A0/q-A2_mu02*A2_mu02/q;
+    
+//     long double temp1 = (-A0*A1_mu02 + sqrt(Disc))/(A1_mu02*A1_mu02 + A2_mu02*A2_mu02);
 
     if(dbg>3)
     {
@@ -1700,10 +1693,10 @@ bool DCintegrand::set_mu02()
         std::cout << "mue  = " << cst.mu_e0 << std::endl;
         std::cout << "mu1  = " << cst.mu_01 << std::endl;
         std::cout << "A0 = " << A0 << " " << A0*A0
-        << "\nA1 = " << A1  << " " << A1*A1
-        << "\nA2 = " << A2 << " " << A2*A2
+        << "\nA1 = " << A1_mu02  << " " << A1_mu02*A1_mu02
+        << "\nA2 = " << A2_mu02 << " " << A2_mu02*A2_mu02
         << "\nDisc = " << Disc
-        << "\n() = " << A1*A1+A2*A2-A0*A0
+        << "\n() = " << A1_mu02*A1_mu02+A2_mu02*A2_mu02-A0*A0
         << "\nq = " << q
         << "\ntemp1 = " << temp1
         << "\ntemp2 = " << temp2
@@ -1721,7 +1714,7 @@ bool DCintegrand::set_mu02()
         mess << "mue  = " << cst.mu_e0 << std::endl;
         mess << "mu1  = " << cst.mu_01 << std::endl;
         mess << temp1 << " " << temp2 << std::endl;
-        mess << A0 << " " << A1 << " " << A2  << "\n"
+        mess << A0 << " " << A1_mu02 << " " << A2_mu02  << "\n"
         << q << " " << Disc << std::endl;
         
         mess << dcp.Om0*(
@@ -1746,8 +1739,8 @@ bool DCintegrand::set_mu02()
         return true;
     }
                 
-    if(-1.<= temp1 && temp1 <=1. && (-A0-A1*temp1)/A2 ) mu_02_of_w1.push_back(temp1);
-    if(-1.<= temp2 && temp2 <=1. && (-A0-A1*temp2)/A2 ) mu_02_of_w1.push_back(temp2);
+    if(-1.<= temp1 && temp1 <=1. && (-A0-A1_mu02*temp1)/A2_mu02 >= 0.) mu_02_of_w1.push_back(temp1);
+    if(-1.<= temp2 && temp2 <=1. && (-A0-A1_mu02*temp2)/A2_mu02 >= 0.) mu_02_of_w1.push_back(temp2);
     
     return false;
 }

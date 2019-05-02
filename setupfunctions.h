@@ -39,7 +39,7 @@ class runparams
 //number of sample points to produce the plots
     int num_points = 10;
 //number of iterations to produce the plots
-    int iterations = 2;
+    int iterations = 1;
     
     bool preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern);
     

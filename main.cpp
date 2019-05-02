@@ -189,7 +189,8 @@ int main(int argc, char *argv[])
     {
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
-        double w2_min = rp.shy * rp.dcpar.wmin;
+        double w2_min = rp.dcpar.is_conditionalKernel ?
+                        0.4 : rp.shy * rp.dcpar.wmin;
 
 //w2 is not only bounded from below: it must also not exceed w_max.
 //If w_crit < 1, w_max is given by the total energy of the initial system,
@@ -205,8 +206,8 @@ int main(int argc, char *argv[])
         double w2_max = (w_crit < 1.) ?
 //                         w_max_energy         - std::max(w2_min, 0.0001) :
 //                         w_max_constellations - std::max(w2_min, 0.0001);
-                        w_max_energy         - w2_min :
-                        w_max_constellations - w2_min;
+                        w_max_energy         - rp.shy * rp.dcpar.wmin :
+                        w_max_constellations - rp.shy * rp.dcpar.wmin;
                         
         if(vrb>0)
         {
@@ -355,8 +356,6 @@ int main(int argc, char *argv[])
         printthickline();
         return 1;
     }
-    
-    
     
     if(vrb>0)
     {
