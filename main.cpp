@@ -36,7 +36,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:splbm:o:t:h")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:splkbm:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -71,6 +71,10 @@ int main(int argc, char *argv[])
                 rp.dcpar.is_patterson = true;
                 break;
                 
+            case 'k':
+                rp.dcpar.is_conditionalKernel = true;
+                break;
+                
             case 'm':
                 rp.dcpar.n_moment_energy = atoi(optarg);
                 break;
@@ -82,6 +86,10 @@ int main(int argc, char *argv[])
             case 't':
                 rp.dcpar.n_moment_mu02 = atoi(optarg);
                 break;
+            
+            case 'e':
+                rp.is_experimental = true;
+                break;
                 
             case 'h':
                 std::cout << "Calculates DC scattering emissivity (a.k.a. single photon kernel).\n"
@@ -92,12 +100,14 @@ int main(int argc, char *argv[])
                           << "  -s \t\tUse Suave integration routine (default= Cuhre)\n"
                           << "  -b \t\tUse is_bruteforce mu_02 domain (UNRELIABLE RESULTS)\n"
                           << "  -p \t\tUse Patterson integration scheme for innermost integral\n"
+                          << "  -k \t\tUse Conditional Kernel approach\n"
                           << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculates n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
                           << "  -d <int>  \tDebug level\n"
                           << "  -v <int>  \tVerbosity level\n"
-                          << "  -h\t\tShow this help text and exit\n";
+                          << "  -e \t\tExperimental mode automatically overwrite output file\n"
+                          << "  -h \t\tShow this help text and exit\n";
                 return 0;
         }
     }
@@ -110,6 +120,8 @@ int main(int argc, char *argv[])
         printfineline();
         
         if(is_singlew2) std::cout << "Running in single w2 mode\n";
+        if(rp.dcpar.is_conditionalKernel) std::cout << "Using the standard parametrization\n";
+        else std::cout << "Using the Conditional Kernel parametrization\n";
         if(rp.dcpar.is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
         if(!rp.dcpar.is_suave) std::cout << "Using Cuhre";
         else std::cout << "Using Suave";
@@ -177,7 +189,8 @@ int main(int argc, char *argv[])
     {
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
-        double w2_min = rp.shy * rp.dcpar.wmin;
+        double w2_min = rp.dcpar.is_conditionalKernel ?
+                        0.4 : rp.shy * rp.dcpar.wmin;
 
 //w2 is not only bounded from below: it must also not exceed w_max.
 //If w_crit < 1, w_max is given by the total energy of the initial system,
@@ -193,8 +206,8 @@ int main(int argc, char *argv[])
         double w2_max = (w_crit < 1.) ?
 //                         w_max_energy         - std::max(w2_min, 0.0001) :
 //                         w_max_constellations - std::max(w2_min, 0.0001);
-                        w_max_energy         - w2_min :
-                        w_max_constellations - w2_min;
+                        w_max_energy         - rp.shy * rp.dcpar.wmin :
+                        w_max_constellations - rp.shy * rp.dcpar.wmin;
                         
         if(vrb>0)
         {
@@ -343,8 +356,6 @@ int main(int argc, char *argv[])
         printthickline();
         return 1;
     }
-    
-    
     
     if(vrb>0)
     {

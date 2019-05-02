@@ -8,8 +8,12 @@
 #include <string.h>
 #include <iomanip>
 #include <tuple>
+#include <type_traits>
+#include <limits>
 //#include <boost/math/tools/roots.hpp>
 
+
+#include "GenericFunctions.h"
 #include "setupfunctions.h"
 #include "DCfunctions.h"
 # include "Patterson.h"
@@ -56,9 +60,19 @@ static int Integrand(const int *ndim, const cubareal xx[],
         return -999;//value used to abort integration in cuba
     }
     
-    if(*ndim==5)
+    if(dcint.ask_is_conditional_kernel())
     {
-        if(dcint.set_integrand())
+        if(dcint.set_integrand_conditional_kernel())
+        {
+            std::cerr << "ERROR occurred in dcint.set_integrand_conditional_kernel\n";
+            return -999;//value used to abort integration in cuba
+        }
+        
+        ff[0] = dcint.get_integrand();
+    }
+    else if(*ndim==5)
+    {
+        if(dcint.set_integrand_standard_parametrization())
         {
             std::cerr << "ERROR occurred in dcint.set_integrand\n";
             return -999;//value used to abort integration in cuba
@@ -70,9 +84,23 @@ static int Integrand(const int *ndim, const cubareal xx[],
     {
         double mu_02_min = dcint.get_mu02_min();
         double mu_02_max = dcint.get_mu02_max();
+        
+        double section = (mu_02_max - mu_02_min)/1000.;
 
-        ff[0]= Integrate_using_Patterson_adaptive(mu_02_min, mu_02_max,
-                                                  DC_FUN_EPSREL/2., DC_FUN_EPSABS*2.,
+        ff[0]= Integrate_using_Patterson_adaptive(mu_02_min,mu_02_min+section,
+                                                  DC_FUN_EPSREL/2., DC_FUN_EPSABS/2.,
+                                                  &DCint_ExternalInt_forwarder,
+                                                  &dcint
+                                                 );
+        
+        ff[0]+= Integrate_using_Patterson_adaptive(mu_02_min+section, mu_02_max-section,
+                                                  DC_FUN_EPSREL/2., DC_FUN_EPSABS/2.,
+                                                  &DCint_ExternalInt_forwarder,
+                                                  &dcint
+                                                 );
+
+        ff[0]+= Integrate_using_Patterson_adaptive(mu_02_max-section, mu_02_max,
+                                                  DC_FUN_EPSREL/2., DC_FUN_EPSABS/2.,
                                                   &DCint_ExternalInt_forwarder,
                                                   &dcint
                                                  );
@@ -88,7 +116,7 @@ double DCintegrand::set_integrand_ExternalIntegrator(double mu02)
     mu_02_min = 0.;//the Jacobian is already been taken care of by Patterson_adaptive
     mu_02_max = 1.;
     
-    if(set_integrand())
+    if(set_integrand_standard_parametrization())
     {
         std::cerr << "ERROR occurred in dcint.set_integrand\n";
         exit(1);
@@ -118,6 +146,10 @@ DCintegrand::DCintegrand(void *userdata)
     }
 
     Normalization = 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
+    
+//w1 is not only bounded from below: it must also not exceed the total energy 
+//of the initial system.
+    w1_max = 1. + dcp.eps /dcp.Om0 - dcp.w2 - 1./dcp.Om0;
     
     if(dbg>3)
     {
@@ -211,7 +243,6 @@ bool DCintegrand::set_constellation(const double xx[])
 //=============================================================================
 //  SET phie
 //=============================================================================    
-
     phie_min = 0.;
     phie_max = M_PI;
     
@@ -242,22 +273,31 @@ bool DCintegrand::set_constellation(const double xx[])
     cst.phie = (phie_max - phie_min) * xx[3] + phie_min;
     
 //=============================================================================
-//  SET mu_02
+//  SET mu_02 or w1 depending on the chosen parametrization
 //============================================================================= 
+    if(dcp.is_conditionalKernel)
+    {
+        if(set_cst_w1_value_and_boundaries(xx[4])) return true;
+    }
+    else
+    {
+        if(set_cst_mu02_value_and_boundaries(xx[4])) return true;
+    }
+    
+    return false;
+}
 
+//----------------------------------------------------------------------------------------
+bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
+{
     mu_02_min = -1.;
     mu_02_max = 1.;
 
     if(dcp.is_bruteforce)
     {
         is_negw1expected = true;
-        cst.mu_02 = (mu_02_max - mu_02_min) * xx[4] + mu_02_min;
+        cst.mu_02 = (mu_02_max - mu_02_min) * xx4 + mu_02_min;
         return false;
-    }
-
-    if(dbg>3)
-    {
-        std::cerr << "inside frw condition\n";
     }
 
     long double a = dcp.eps*(
@@ -686,7 +726,7 @@ bool DCintegrand::set_constellation(const double xx[])
         return true;
     }
 
-    cst.mu_02 = (mu_02_max - mu_02_min) * xx[4] + mu_02_min;
+    cst.mu_02 = (mu_02_max - mu_02_min) * xx4 + mu_02_min;
     
     if(vrb>6)
     {
@@ -707,8 +747,295 @@ bool DCintegrand::set_constellation(const double xx[])
     return false;
 }
 
-//---------------------------------------------------------------------------------------
-bool DCintegrand::set_integrand()
+//----------------------------------------------------------------------------------------
+bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
+{
+    if(dcp.is_bruteforce)
+    {
+        w1 = (w1_max - w1_min) * xx4 + w1_min;
+        return false;
+    }
+    
+    w1_min = dcp.wmin;
+    
+    double fmin = Discriminant_w1_lim(w1_min).first;
+    double fmax = Discriminant_w1_lim(w1_max).first;
+    
+    double left_brakets[3], right_brakets[3];
+    double maxima_brakets[6];
+    
+    if(fmin*fmax<0.)//only one root -> call NewtRaphs
+    {
+        double root;
+        if(NewtonRaphson(&w1limits_forwarder_pair, this, w1_min, w1_max, root,
+                         std::numeric_limits<double>::epsilon()*2., DC_FUN_MAXITERATIONS))
+        {
+            std::stringstream mess;
+            mess << "Newton-Raphson failed\n";
+            mess << "w2 = " << dcp.w2 << std::endl;
+            mess << "phie = " << cst.phie << std::endl;
+            mess << "phi1 = " << cst.phi1 << std::endl;
+            mess << "mue  = " << cst.mu_e0 << std::endl;
+            mess << "mu1  = " << cst.mu_01 << std::endl;
+            printerror(mess.str());
+            return true;
+        }
+        
+        if(fmin > 0.) w1_max = root;
+        else w1_min = root;
+    }
+    else if(fmin<0.)//both negative -> call zbrak and then NewtRaphs
+    {
+//the minimimum being 1000 has been chosen with a bit of trial and error
+        int num_divisions = std::max(1000, int(pow(10., floor(log10(double(w1_max))))));
+        int num_roots = 2;
+        int desired_num_roots = num_roots;
+        
+        int num_maxima;
+        
+        zbrak_failsafe(&w1limits_forwarder_double, this, w1_min, w1_max, num_divisions,
+                    left_brakets, right_brakets, &num_roots, &num_maxima, maxima_brakets);
+        
+//         zbrak(&w1limits_forwarder_double, this, w1_min, w1_max, num_divisions,
+//               left_brakets, right_brakets, &num_roots);
+        
+//If we bracketed 2 roots already we open a bottle of spumante
+//and we carry on with our lives.
+//Otherwise we need to use the information about the maxima
+        if(desired_num_roots != num_roots)
+        {
+//If zbrak_failsafe found a single maximum we still are moderately happy
+//We refine it with dBrent and use it in NewtonRaphson
+            if(num_maxima == 1)
+            {
+                double xmin, fxmin;
+                
+                if(dBrent(maxima_brakets[0],maxima_brakets[1],maxima_brakets[2],
+                       &w1limits_forwarder_pair, this, 
+                       sqrt(std::numeric_limits<double>::epsilon())*0.75,
+                       xmin, fxmin))
+                {
+                    std::stringstream mess;
+                    mess << "dBrent failed\n";
+                    mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
+                    mess << "w2 = " << dcp.w2 << std::endl;
+                    mess << "phie = " << cst.phie << std::endl;
+                    mess << "phi1 = " << cst.phi1 << std::endl;
+                    mess << "mue  = " << cst.mu_e0 << std::endl;
+                    mess << "mu1  = " << cst.mu_01 << std::endl;
+                    printerror(mess.str());
+                    return true;
+                }
+                
+                if((-fxmin)<0.)//we used -fdfx
+                {
+                    w1_max = w1_min = 16;
+                    return false;
+                    
+                    std::stringstream mess;
+                    mess << "dBrent failed, fxmin negative\n";
+                    mess << maxima_brakets[0]<< " " <<
+                            maxima_brakets[1]<< " " <<
+                            maxima_brakets[2] << std::endl;
+                    mess << xmin << " " << -fxmin << std::endl;
+                    mess << "w2 = " << dcp.w2 << std::endl;
+                    mess << "phie = " << cst.phie << std::endl;
+                    mess << "phi1 = " << cst.phi1 << std::endl;
+                    mess << "mue  = " << cst.mu_e0 << std::endl;
+                    mess << "mu1  = " << cst.mu_01 << std::endl;
+                    printerror(mess.str());
+                    return true;
+                }
+                
+//                 left_brakets[1] = w1_min;
+//                 right_brakets[1] = left_brakets[2] = xmin;
+//                 right_brakets[2] = w1_max;
+//                 
+//                 std::stringstream mess;
+//                 mess << left_brakets[1] << " " << right_brakets[1] << std::endl;
+//                 mess << left_brakets[2] << " " << right_brakets[2] << std::endl;
+//                 
+//                 printerror(mess.str());
+            }
+//If zbrak_failsafe found two maxima we have to find out which one is the correct one
+//and then proceed in the same way
+            if(num_maxima == 2)
+            {
+//                 std::cout << " " << maxima_brakets[0] << "\t" 
+//                          << maxima_brakets[1] << "\t" 
+//                         << maxima_brakets[2] << std::endl;
+//                 std::cout << " " << maxima_brakets[3] << "\t" 
+//                          << maxima_brakets[4] << "\t" 
+//                         << maxima_brakets[5] << std::endl;
+                
+                double xmin1, fxmin1;
+                double xmin2, fxmin2;
+                
+                if(dBrent(maxima_brakets[0],maxima_brakets[1],maxima_brakets[2],
+                       &w1limits_forwarder_pair, this, 
+                       sqrt(std::numeric_limits<double>::epsilon())*0.75,
+                       xmin1, fxmin1))
+                {
+                    std::stringstream mess;
+                    mess << "dBrent failed\n";
+                    mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
+                    mess << "w2 = " << dcp.w2 << std::endl;
+                    mess << "phie = " << cst.phie << std::endl;
+                    mess << "phi1 = " << cst.phi1 << std::endl;
+                    mess << "mue  = " << cst.mu_e0 << std::endl;
+                    mess << "mu1  = " << cst.mu_01 << std::endl;
+                    printerror(mess.str());
+                    return true;
+                }
+                if(dBrent(maxima_brakets[3],maxima_brakets[4],maxima_brakets[5],
+                       &w1limits_forwarder_pair, this, 
+                       sqrt(std::numeric_limits<double>::epsilon())*0.75,
+                       xmin2, fxmin2))
+                {
+                    std::stringstream mess;
+                    mess << "dBrent failed\n";
+                    mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
+                    mess << "w2 = " << dcp.w2 << std::endl;
+                    mess << "phie = " << cst.phie << std::endl;
+                    mess << "phi1 = " << cst.phi1 << std::endl;
+                    mess << "mue  = " << cst.mu_e0 << std::endl;
+                    mess << "mu1  = " << cst.mu_01 << std::endl;
+                    printerror(mess.str());
+                    return true;
+                }
+                
+                if((-fxmin1)<1.e-14 && (-fxmin2)<1.e-14)//we used -fdfx
+                {
+                    w1_max = w1_min = 16;
+                    return false;
+                    
+                    std::stringstream mess;
+                    mess << "dBrent failed, both fxmin negative\n";
+                    mess << maxima_brakets[0] << "\t" 
+                         << maxima_brakets[1] << "\t" 
+                        << maxima_brakets[2] << std::endl;
+                    mess << maxima_brakets[3] << "\t" 
+                         << maxima_brakets[4] << "\t" 
+                        << maxima_brakets[5] << std::endl;
+                    mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
+                    mess << "w2 = " << dcp.w2 << std::endl;
+                    mess << "phie = " << cst.phie << std::endl;
+                    mess << "phi1 = " << cst.phi1 << std::endl;
+                    mess << "mue  = " << cst.mu_e0 << std::endl;
+                    mess << "mu1  = " << cst.mu_01 << std::endl;
+                    printerror(mess.str());
+                    return true;
+                }
+                else if((-fxmin1)>1.e-14 && (-fxmin2)>1.e-14)//we used -fdfx
+                {
+                    std::stringstream mess;
+                    mess << "dBrent failed, both fxmin positive, that is peculiar\n";
+                    mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
+                    mess << "w2 = " << dcp.w2 << std::endl;
+                    mess << "phie = " << cst.phie << std::endl;
+                    mess << "phi1 = " << cst.phi1 << std::endl;
+                    mess << "mue  = " << cst.mu_e0 << std::endl;
+                    mess << "mu1  = " << cst.mu_01 << std::endl;
+                    printerror(mess.str());
+                    return true;
+                }
+                else if((-fxmin1)>1.e-14)
+                {
+                    left_brakets[1] = w1_min;
+                    right_brakets[1] = left_brakets[2] = xmin1;
+                    right_brakets[2] = w1_max;
+                }
+                else
+                {
+                    left_brakets[1] = w1_min;
+                    right_brakets[1] = left_brakets[2] = xmin2;
+                    right_brakets[2] = w1_max;
+                }
+                
+            }
+//hopefully we don't end here
+//we do but the integrand should not be effected by much
+            else
+            {
+                w1_max = w1_min = 16;
+                return false;
+                
+                std::stringstream mess;
+                mess << "some roots have not been bracketed:\nfound roots = "
+                    << num_roots << ", divisions = "<< num_divisions
+                    << ", maxima brakets = " << num_maxima << std::endl;
+                mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
+                mess << "w2 = " << dcp.w2 << std::endl;
+                mess << "phie = " << cst.phie << std::endl;
+                mess << "phi1 = " << cst.phi1 << std::endl;
+                mess << "mue  = " << cst.mu_e0 << std::endl;
+                mess << "mu1  = " << cst.mu_01 << std::endl;
+                printerror(mess.str());
+                return true;
+            }   
+        }
+        
+        if(NewtonRaphson(&w1limits_forwarder_pair, this,
+                         left_brakets[1], right_brakets[1],  w1_min,
+                         std::numeric_limits<double>::epsilon()*2., DC_FUN_MAXITERATIONS))
+        {
+            std::stringstream mess;
+            mess << "Newton-Raphson failed to find w1_min" << std::endl;
+            mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
+            mess << "w2 = " << dcp.w2 << std::endl;
+            mess << "phie = " << cst.phie << std::endl;
+            mess << "phi1 = " << cst.phi1 << std::endl;
+            mess << "mue  = " << cst.mu_e0 << std::endl;
+            mess << "mu1  = " << cst.mu_01 << std::endl;
+            
+            printerror(mess.str());
+            return true;
+        }
+        
+        double w1_max_temp;//w1_max is a long double, I cannot plug it in directly.
+        if(NewtonRaphson(&w1limits_forwarder_pair, this,
+                         left_brakets[2], right_brakets[2], w1_max_temp,
+                         std::numeric_limits<double>::epsilon()*2., DC_FUN_MAXITERATIONS))
+        {
+            std::stringstream mess;
+            mess << "Newton-Raphson failed to find w1_max" << std::endl << std::setprecision(15);
+            mess << left_brakets[2] << " " << w1_max_temp << " " << right_brakets[2] << std::endl;
+            mess << "w2 = " << dcp.w2 << std::endl;
+            mess << "phie = " << cst.phie << std::endl;
+            mess << "phi1 = " << cst.phi1 << std::endl;
+            mess << "mue  = " << cst.mu_e0 << std::endl;
+            mess << "mu1  = " << cst.mu_01 << std::endl;
+             
+            printerror(mess.str());
+            return true;
+        }
+        w1_max = (long double)w1_max_temp;
+    }
+    //else both positive -> whole domain admitted
+    if(std::fabs(w1_max - w1_min) < std::numeric_limits<double>::epsilon()*20.)
+    {
+        std::stringstream mess;
+        mess << "solutions coincide" << std::endl;
+        mess << left_brakets[0] << " " << right_brakets[0] << "\n" << left_brakets[1] << " " << right_brakets[1] << std::endl;
+        mess << "w2 = " << dcp.w2 << std::endl;
+        mess << "phie = " << cst.phie << std::endl;
+        mess << "phi1 = " << cst.phi1 << std::endl;
+        mess << "mue  = " << cst.mu_e0 << std::endl;
+        mess << "mu1  = " << cst.mu_01 << std::endl;
+            
+        printerror(mess.str());
+                
+        w1_max = w1_min = 16;
+        return false;
+    }
+    
+    w1 = (w1_max - w1_min) * xx4 + w1_min;
+    
+    return false;
+}
+
+//----------------------------------------------------------------------------------------
+bool DCintegrand::set_integrand_standard_parametrization()
 {
     if(mu_02_min == mu_02_max)
     {
@@ -806,7 +1133,7 @@ bool DCintegrand::set_integrand()
         printerror("set_X failed");
         return true;
     }
-    if(set_G())
+    if(set_G_standard_parametrization())
     {
         printerror("set_G failed");
         return true;
@@ -867,10 +1194,151 @@ bool DCintegrand::set_integrand()
     return false;
 }
 
+//----------------------------------------------------------------------------------------
+bool DCintegrand::set_integrand_conditional_kernel()
+{
+    if(w1_min == w1_max)
+    {
+        if(w1_min == 16.)
+        {
+    //If the allowed region has zero dimension the integral is automatically zero
+    //mu_02_min and mu_02_max are set to a strange number for debugging purposes
+            integrand = 0.;
+            return false;
+        }
+        else
+        {
+            printerror("w1_min == w1_max, while it was unexpected");
+            return true;
+        }
+    }
+    
+    if(set_mu02())
+    {
+        printerror("set_mu02 failed");
+        return true;
+    }
+    
+    integrand = 0.;
+//if there are no valids mu02 we can just save 0. and avoid useless computations.
+    if(mu_02_of_w1.size()==0) return false;
+    
+    for(int i=0; i<mu_02_of_w1.size(); i++)
+    {
+        cst.mu_02 = mu_02_of_w1[i];
+        //with mu_02 I have all the info to calculate the integrand
+        
+        set_alphas();
+        
+        set_auxiliaryvariables();
+        if(set_Jacobian())
+        {
+            printerror("set_Jacobian failed");
+            return true;
+        }
+        set_moment();
+        
+        if(set_X())
+        {
+            printerror("set_X failed");
+            return true;
+        }
+        
+        if(X<0)
+//It happens near the boundaries. Set to 0 and carry on
+        {
+            integrand += 0.;
+            continue;
+        }
+        
+        
+        if(set_Omegas())
+        {
+            printerror("set_Omegas failed");
+            return true;
+        }
+        if(set_G_conditional_kernel())
+        {
+            printerror("set_G failed");
+            return true;
+        }
+        
+        if(dbg>3)
+        {
+            std::cout << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+            std::cout << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+            std::cout << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                    << "mu_e0_max= " << mu_e0_max << ",\t"
+                    << "mu_e0= "     << cst.mu_e0 << std::endl;
+            std::cout << "  mu_01_min= " << mu_01_min << ",\t" 
+                    << "mu_01_max= " << mu_01_max << ",\t"
+                    << "mu_01= "     << cst.mu_01 << std::endl;
+            std::cout << "  mu_02_min= " << mu_02_min << ",\t" 
+                    << "mu_02_max= " << mu_02_max << ",\t"
+                    << "mu_02= "     << cst.mu_02 << std::endl;
+            std::cout << "w1= " << w1 << std::endl;      
+            std::cout << "Jacobian= " << Jacobian
+                    << ",\tX= " << X
+                    << ",\tG= " << G
+                    << ",\tOmegas= " << Omegas 
+                    << ",\t(E-E')^n= " << moment << std::endl;
+        }
+            
+//the integral is already multiplied by 2pi to take into account the trivial 
+//phi2 integration.
+        double temp_integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
+        
+        if(temp_integrand < 0.)
+        {
+            std::stringstream errormess;
+            
+            errormess << "temp_integrand " << i << " is negative\n";
+            
+            errormess << std::setprecision(15) << "w2= " << dcp.w2
+                    << ",\tJacobian= " << Jacobian
+                    << ",\tX= " << X
+                    << ",\tG= " << G
+                    << ",\tOmegas= " << Omegas << std::endl;
+        
+            errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+            errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+            errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                    << "mu_e0_max= " << mu_e0_max << ",\t"
+                    << "mu_e0= "     << cst.mu_e0 << std::endl;
+            errormess << "  mu_01_min= " << mu_01_min << ",\t" 
+                    << "mu_01_max= " << mu_01_max << ",\t"
+                    << "mu_01= "     << cst.mu_01 << std::endl;
+            errormess << "  mu_02_min= " << mu_02_min << ",\t" 
+                    << "mu_02_max= " << mu_02_max << ",\t"
+                    << "mu_02= "     << cst.mu_02 << std::endl;
+            errormess << "w1= " << w1 << std::endl;      
+            
+            printerror(errormess.str());
+                    
+            return true;
+        }
+        
+        integrand += temp_integrand;
+        
+    }
+    
+//Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
+//funny going on with the frequencies.
+    integrand = integrand * moment;
+    
+    return false;
+}
+
 //---------------------------------------------------------------------------------------
 double DCintegrand::get_integrand()
 {
     return integrand;
+}
+
+//---------------------------------------------------------------------------------------
+bool DCintegrand::ask_is_conditional_kernel()
+{
+    return dcp.is_conditionalKernel;
 }
 
 //---------------------------------------------------------------------------------------
@@ -904,18 +1372,12 @@ bool DCintegrand::set_X()
         printerror("X is NaN");
         return true;
     }
-// NO! X and G can be both negative!
-//    else if(X < 0.)
-//    {
-//        printerror("X is negative");
-//        return true;
-//    }
     
     return false;
 }
 
 //---------------------------------------------------------------------------------------
-bool DCintegrand::set_G()
+bool DCintegrand::set_G_standard_parametrization()
 {
     G = 1./
         (dcp.eps*(
@@ -935,12 +1397,39 @@ bool DCintegrand::set_G()
         printerror("G is NaN");
         return true;
     }
-// NO! X and G can be both negative!
-//    else if(G < 0.)
-//    {
-//        printerror("G is negative");
-//        return true;
-//    }
+    else if(G < 0.)
+    {
+        printerror("G is negative");
+        return true;
+    }
+    
+    return false;
+}
+
+//---------------------------------------------------------------------------------------
+bool DCintegrand::set_G_conditional_kernel()
+{
+    G = 1./
+        (dcp.eps*
+        std::fabs( A1_mu02 - A2_mu02*cst.mu_02/(sqrt(1-Power(cst.mu_02,2))))
+        );
+        
+    if(dbg>6)
+    {
+        printf("---\nG here:\n  eps = %f\n  alpha_e1 = %Lf\n  alpha_01 = %Lf\n  alpha_12 = %Lf\n  Om0 = %f\n  w2 = %f\n---\n",
+              dcp.eps, alpha_e1, alpha_01, alpha_12, dcp.Om0, dcp.w2);
+    }
+
+    if(G!=G)
+    {
+        printerror("G is NaN");
+        return true;
+    }
+    else if(G < 0.)
+    {
+        printerror("G is negative");
+        return true;
+    }
     
     return false;
 }
@@ -967,9 +1456,12 @@ bool DCintegrand::set_Jacobian()
     
     double j_mu_e0 = mu_e0_max - mu_e0_min;
     double j_mu_01 = mu_01_max - mu_01_min;
-    double j_mu_02 = mu_02_max - mu_02_min;
     
-    Jacobian = j_phi1 * j_phie * j_mu_e0 * j_mu_01 * j_mu_02;
+    double j_last = dcp.is_conditionalKernel ?
+                    w1_max - w1_min :
+                    mu_02_max - mu_02_min;
+
+    Jacobian = j_phi1 * j_phie * j_mu_e0 * j_mu_01 * j_last;
     
     if(Jacobian!=Jacobian)
     {
@@ -978,7 +1470,20 @@ bool DCintegrand::set_Jacobian()
     }
     else if(Jacobian<0.)
     {
-        printerror("Jacobian is negative. Detected error in the calculated boundaries.");
+        std::stringstream mess;
+        mess << "Jacobian is negative. Detected error in the calculated boundaries." << std::endl << std::setprecision(15);
+        mess << w1_min << " " << " " << w1_max << " " << std::endl;
+        mess << "w2 = " << dcp.w2 << std::endl;
+        mess << "phie = " << cst.phie << std::endl;
+        mess << "phi1 = " << cst.phi1 << std::endl;
+        mess << "mue  = " << cst.mu_e0 << std::endl;
+        mess << "mu1  = " << cst.mu_01 << std::endl;
+        mess << std::fabs(w1_max - w1_min) << " < " <<std::numeric_limits<double>::epsilon()*20. << "\n";
+        if(std::fabs(w1_max - w1_min) < std::numeric_limits<double>::epsilon()*20.)
+        {
+            mess << std::fabs(w1_max - w1_min) << " < " <<std::numeric_limits<double>::epsilon()*20. << "\n";
+        }
+        printerror(mess.str());
         return true;
     }
     
@@ -1022,13 +1527,6 @@ bool DCintegrand::set_w1()
             +          alpha_01 * dcp.Om0
             - dcp.w2 * alpha_12 * dcp.Om0
          );
-
-//w1 is not only bounded from below: it must also not exceed the total energy 
-//of the initial system.
-    long double w1_max =   1.
-                    + 1./sqrt(1.-dcp.beta*dcp.beta) /dcp.Om0
-                    - dcp.w2 
-                    - 1./dcp.Om0;
      
     if(w1!=w1)
     {
@@ -1127,6 +1625,8 @@ bool DCintegrand::set_w1()
         theta_H = false;
     }
     else if(w1 >= w1_max)
+//w1 is not only bounded from below: it must also not exceed the total energy 
+//of the initial system.
 //it might happen that w1 is not negative outside the boundary, but rather too big.
 //both conditions are valid and need to be checked.
 //Note to myself: Basically w1 falls in the condition<0 && denominator<0 region
@@ -1139,12 +1639,108 @@ bool DCintegrand::set_w1()
                       << "theta_H set to false\n\n";
         }
         else
-        {    
-            printerror("w1 > w1_max");
+        {   
+            std::stringstream mess;
+            mess << "w1 > w1_max\nw1 = " << w1 << "\nw1_max = " << w1_max <<std::endl;
+            printerror(mess.str());
             return true;
         }
     }
     else theta_H = true;
+    
+    return false;
+}
+
+//---------------------------------------------------------------------------------------
+bool DCintegrand::set_mu02()
+{
+    long double A0;
+    
+    A0= dcp.eps* (1. - w1 - dcp.w2 - dcp.beta*cst.mu_e0 + w1*dcp.beta*cst.mu_01*cst.mu_e0)
+        - dcp.w2*dcp.Om0
+        - w1*dcp.Om0* (1. - dcp.w2 - cst.mu_01)
+        + w1*dcp.beta*dcp.eps*cos(cst.phi1 - cst.phie)
+            *sqrt(1L - (long double)Power(cst.mu_01,2))*sqrt(1L - (long double)Power(cst.mu_e0,2));
+    
+    A1_mu02= dcp.w2*(dcp.beta*dcp.eps*cst.mu_e0 + dcp.Om0 - w1*cst.mu_01*dcp.Om0);
+      
+    A2_mu02= dcp.w2*(
+            - w1*sqrt(1 - Power(cst.mu_01,2))*cos(cst.phi1)*dcp.Om0
+            + dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_e0,2))*cos(cst.phie)
+        );
+    
+    long double Disc = A2_mu02*A2_mu02*(A1_mu02*A1_mu02+A2_mu02*A2_mu02-A0*A0);
+    
+    if(Disc < 0.) return false;
+    
+    long double q = (A0*A1_mu02 < 0.) ?
+                    -(A0*A1_mu02 - sqrt(Disc)) :
+                    -(A0*A1_mu02 + sqrt(Disc)) ;
+                    
+    long double temp1, temp2;
+    temp1 = q/(A1_mu02*A1_mu02 + A2_mu02*A2_mu02);
+    temp2 = (A0*A0-A2_mu02*A2_mu02 == 0.) ?
+                0. : A0*A0/q-A2_mu02*A2_mu02/q;
+    
+//     long double temp1 = (-A0*A1_mu02 + sqrt(Disc))/(A1_mu02*A1_mu02 + A2_mu02*A2_mu02);
+
+    if(dbg>3)
+    {
+        std::cout << "w2 = " << dcp.w2 << std::endl;
+        std::cout << "w1 = " << w1 << std::endl;
+        std::cout << "phie = " << cst.phie << std::endl;
+        std::cout << "phi1 = " << cst.phi1 << std::endl;
+        std::cout << "mue  = " << cst.mu_e0 << std::endl;
+        std::cout << "mu1  = " << cst.mu_01 << std::endl;
+        std::cout << "A0 = " << A0 << " " << A0*A0
+        << "\nA1 = " << A1_mu02  << " " << A1_mu02*A1_mu02
+        << "\nA2 = " << A2_mu02 << " " << A2_mu02*A2_mu02
+        << "\nDisc = " << Disc
+        << "\n() = " << A1_mu02*A1_mu02+A2_mu02*A2_mu02-A0*A0
+        << "\nq = " << q
+        << "\ntemp1 = " << temp1
+        << "\ntemp2 = " << temp2
+        << "\n";
+    }    
+                
+    if(temp1!=temp1 || temp2!=temp2)
+    {
+        std::stringstream mess;
+        mess << "mu02 is NaN" << std::endl << std::setprecision(15);
+        mess << "w2 = " << dcp.w2 << std::endl;
+        mess << "w1 = " << w1 << std::endl;
+        mess << "phie = " << cst.phie << std::endl;
+        mess << "phi1 = " << cst.phi1 << std::endl;
+        mess << "mue  = " << cst.mu_e0 << std::endl;
+        mess << "mu1  = " << cst.mu_01 << std::endl;
+        mess << temp1 << " " << temp2 << std::endl;
+        mess << A0 << " " << A1_mu02 << " " << A2_mu02  << "\n"
+        << q << " " << Disc << std::endl;
+        
+        mess << dcp.Om0*(
+            dcp.eps*(
+                1. - w1 - dcp.w2 - dcp.beta*cst.mu_e0 + w1*dcp.beta*cst.mu_01*cst.mu_e0
+            )
+            - dcp.w2*dcp.Om0
+            - w1*dcp.Om0*(
+                1. - dcp.w2 - cst.mu_01
+            )
+        )
+        << " " << dcp.beta
+        << " " << dcp.eps
+        << " " << sqrt(1L - (long double)Power(cst.mu_01,2))
+        << " " << sqrt(1L - (long double)Power(cst.mu_e0,2))
+        << " " << dcp.Om0*w1
+        << " " << cosl((long double)cst.phi1 - (long double)cst.phie)
+        << " " << std::endl;
+        
+            
+        printerror(mess.str());
+        return true;
+    }
+                
+    if(-1.<= temp1 && temp1 <=1. && (-A0-A1_mu02*temp1)/A2_mu02 >= 0.) mu_02_of_w1.push_back(temp1);
+    if(-1.<= temp2 && temp2 <=1. && (-A0-A1_mu02*temp2)/A2_mu02 >= 0.) mu_02_of_w1.push_back(temp2);
     
     return false;
 }
@@ -1167,13 +1763,13 @@ void DCintegrand::set_moment()
 //---------------------------------------------------------------------------------------
 void DCintegrand::set_auxiliaryvariables()
 {
-    long double kappa1 =     w1 * alpha_e1 * dcp.eps * dcp.Om0;
-    long double kappa2 = dcp.w2 * alpha_e2 * dcp.eps * dcp.Om0;
-    long double kappa3 =        - alpha_e0 * dcp.eps * dcp.Om0;
+    long double kappa1 =     w1 * alpha_e1 * (long double)(dcp.eps * dcp.Om0);
+    long double kappa2 = dcp.w2 * alpha_e2 * (long double)(dcp.eps * dcp.Om0);
+    long double kappa3 =        - alpha_e0 * (long double)(dcp.eps * dcp.Om0);
     
-    long double tau1 =        - w1 * alpha_01 * dcp.Om0*dcp.Om0;
-    long double tau2 =    - dcp.w2 * alpha_02 * dcp.Om0*dcp.Om0;
-    long double tau3 = w1 * dcp.w2 * alpha_12 * dcp.Om0*dcp.Om0;
+    long double tau1 =        - w1 * alpha_01 * (long double)(dcp.Om0*dcp.Om0);
+    long double tau2 =    - dcp.w2 * alpha_02 * (long double)(dcp.Om0*dcp.Om0);
+    long double tau3 = w1 * dcp.w2 * alpha_12 * (long double)(dcp.Om0*dcp.Om0);
     
     long double kappabar1 = - kappa1 + tau1 + tau3;
     long double kappabar2 = - kappa2 + tau2 + tau3;
@@ -1191,6 +1787,18 @@ void DCintegrand::set_auxiliaryvariables()
     
     x = kappa1 + kappa2 + kappa3;
     z = kappa1*kappabar1 + kappa2*kappabar2 + kappa3*kappabar3;
+    
+    if(dbg>3)
+    {
+        std::cout << "a = " << a << std::endl;
+        std::cout << "b = " << b << std::endl;
+        std::cout << "c = " << c << std::endl;
+        std::cout << "x = " << x << std::endl;
+        std::cout << "z = " << z << std::endl;
+        std::cout << "rho = " << rho << std::endl;
+        std::cout << "A = " << A << std::endl;
+        std::cout << "B = " << B << std::endl;
+    }
     
     return;
 }
@@ -1313,7 +1921,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
 }
 
 //---------------------------------------------------------------------------------------
-std::tuple<double, double> w1_mu02_a(const double mue, const DCparams dcp)
+std::pair<double, double> w1_mu02_a(const double mue, const DCparams dcp)
 {
 //Code generated by Mathematica
     double w1 = dcp.eps - dcp.beta*dcp.eps*mue + dcp.w2*dcp.Om0*(-1 - (dcp.beta*dcp.eps*mue + dcp.Om0)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
@@ -1330,7 +1938,7 @@ std::tuple<double, double> w1_mu02_a(const double mue, const DCparams dcp)
     
     double w1pp = 0.;
     
-    return std::make_tuple(w1, w1p);
+    return std::make_pair(w1, w1p);
 
 //     std::cout << -((dcp.w2*dcp.beta*dcp.eps*(2*Power(dcp.beta,5)*Power(dcp.eps,5)*sqrt(1 - mue*mue ) + 2*pow(dcp.Om0,4)*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
 //      sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 2*Power(dcp.beta,4)*Power(dcp.eps,4)*
@@ -1349,7 +1957,7 @@ std::tuple<double, double> w1_mu02_a(const double mue, const DCparams dcp)
 }
 
 //---------------------------------------------------------------------------------------
-std::tuple<double, double> w1_mu02_b(const double mue, const DCparams dcp)
+std::pair<double, double> w1_mu02_b(const double mue, const DCparams dcp)
 {
 //Code generated by Mathematica
     double w1 = dcp.eps - dcp.beta*dcp.eps*mue + dcp.w2*dcp.Om0*(-1 + (dcp.beta*dcp.eps*mue + dcp.Om0)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
@@ -1366,7 +1974,7 @@ std::tuple<double, double> w1_mu02_b(const double mue, const DCparams dcp)
     
     double w1pp = 0.;
     
-    return std::make_tuple(w1, w1p);
+    return std::make_pair(w1, w1p);
 
 // dcp.w2*dcp.Om0*((3* dcp.beta*dcp.beta *dcp.eps*dcp.eps* dcp.Om0*dcp.Om0 *(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2.5) - 
 //    (2* dcp.beta*dcp.beta *dcp.eps*dcp.eps*dcp.Om0)/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5)) + 
@@ -1581,7 +2189,7 @@ bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg)
     
     double proposed_mue = mue_neg;
     
-    std::tuple<double, double> w1_a, w1_b;
+    std::pair<double, double> w1_a, w1_b;
     
     for(int i=0; i<DC_FUN_MAXITERATIONS; i++)
     {
@@ -1592,7 +2200,7 @@ bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg)
         w1_a = w1_mu02_a(proposed_mue, dcp);
         w1_b = w1_mu02_b(proposed_mue, dcp);
         
-        if(std::get<0>(w1_a) >= 0. || std::get<0>(w1_b) >= 0.)//move positive braket
+        if(w1_a.first >= 0. || w1_b.first >= 0.)//move positive braket
         {
             mue_pos = proposed_mue;
             if(dbg>7)
@@ -1609,8 +2217,8 @@ bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg)
             }
         }
         
-        double test_1 = proposed_mue - std::get<0>(w1_a)/std::get<1>(w1_a);
-        double test_2 = proposed_mue - std::get<0>(w1_b)/std::get<1>(w1_b);
+        double test_1 = proposed_mue - w1_a.first/w1_a.second;
+        double test_2 = proposed_mue - w1_b.first/w1_b.second;
         
         if(dbg>7)
         {
@@ -1653,10 +2261,10 @@ bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg)
     return false;
 }
 
-//---------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r)
 {  
-    std::tuple<double, double> w1_a_m, w1_b_m;
+    std::pair<double, double> w1_a_m, w1_b_m;
 
 //     w1_a_l = w1_mu02_a(mue_l, dcp);
 //     w1_b_l = w1_mu02_b(mue_l, dcp);
@@ -1677,14 +2285,14 @@ bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r)
         w1_a_m = w1_mu02_a(mue_m_a, dcp);
         w1_b_m = w1_mu02_b(mue_m_b, dcp);
         
-        if(std::get<0>(w1_a_m) > 0.)
+        if(w1_a_m.first > 0.)
         {
             mue_l = mue_l_a;
             mue_r = mue_r_a;
             
             break;
         }
-        else if(std::get<0>(w1_b_m) > 0.)
+        else if(w1_b_m.first > 0.)
         {
             mue_l = mue_l_b;
             mue_r = mue_r_b;
@@ -1694,14 +2302,13 @@ bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r)
             break;
         }
         
-        if(std::get<1>(w1_a_m) > 0.) mue_l_a = mue_m_a;
+        if(w1_a_m.second > 0.) mue_l_a = mue_m_a;
         else mue_r_a = mue_m_a;
         
-        if(std::get<1>(w1_b_m) > 0.) mue_l_b = mue_m_b;
+        if(w1_b_m.second > 0.) mue_l_b = mue_m_b;
         else mue_r_b = mue_m_b;
     }
         
-    
     if(counter > 10)
     {
         std::cerr << "too many iterations\nw2= " << dcp.w2 << std::endl;
@@ -1731,26 +2338,26 @@ bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r)
 }
 
 //----------------------------------------------------------------------------------------
-double Power(double base, double exp)
-{
-    return pow(base, exp);    
-}
-
-//----------------------------------------------------------------------------------------
-double Power(double base, int exp)
-{
-    if(exp==0) return 1.;
-    else if(exp==1) return base;
-    else if(exp==2) return base*base;
-    else if(exp==3) return base*base*base;
-    else if(exp==4) return base*base*base*base;
-    else return pow(base, exp);    
-}
-
-//----------------------------------------------------------------------------------------
 double DCint_ExternalInt_forwarder(double mu02, void* context)
 {
     return static_cast<DCintegrand*>(context)->set_integrand_ExternalIntegrator(mu02);
+}
+
+//----------------------------------------------------------------------------------------
+std::pair<double, double> w1limits_forwarder_pair(double w1var, void* context)
+{
+     std::pair<double, double> temp = static_cast<DCintegrand*>(context)->Discriminant_w1_lim(w1var);
+     temp.first = -temp.first;
+     temp.second = -temp.second;
+     return temp;
+}
+
+//----------------------------------------------------------------------------------------
+double w1limits_forwarder_double(double w1var, void* context)
+{
+    double a= static_cast<DCintegrand*>(context)->Discriminant_w1_lim(w1var).first;
+//I add a minus cause zbrak_failsafe searches minima, while we want the maximum
+    return -a;
 }
 
 //----------------------------------------------------------------------------------------
@@ -1886,7 +2493,7 @@ bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, dou
     return false;
 }
 
-//---------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 void DCintegrand::set_XGOmegas_w2()
 {
     XGOmegas_w2 = 
@@ -1905,7 +2512,7 @@ void DCintegrand::set_XGOmegas_w2()
     return;
 }
 
-//---------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 void DCintegrand::set_XGOmegas_w1()
 {
     double aa = dcp.Om0*dcp.w2/(dcp.eps*dcp.Om0*dcp.Om0*w1);
@@ -1952,13 +2559,49 @@ void DCintegrand::set_XGOmegas_w1()
 }
 
 //----------------------------------------------------------------------------------------
+std::pair<double, double> DCintegrand::Discriminant_w1_lim(double w1)
+{
+    double c[5];
+    
+//Code generated with Mathematica    
+    c[0]= (Power(dcp.w2,2)*Power(dcp.beta,2)*Power(dcp.eps,3)*(-1 + Power(cst.mu_e0,2))*Power(dcp.Om0,4)*Power(cos(cst.phie),2)*(-(dcp.eps*(dcp.w2*(4 - 4*dcp.beta*cst.mu_e0) - 2*Power(-1 + dcp.beta*cst.mu_e0,2) + Power(dcp.w2,2)*(-2 + Power(dcp.beta,2)*(1 + Power(cst.mu_e0,2))))) - 4*(-1 + dcp.w2)*dcp.w2*(-1 + dcp.beta*cst.mu_e0)*dcp.Om0 + 
+       Power(dcp.w2,2)*Power(dcp.beta,2)*dcp.eps*(-1 + Power(cst.mu_e0,2))*cos(2*cst.phie)))/2.;
+    
+    c[1]= Power(dcp.w2,2)*dcp.beta*Power(dcp.eps,2)*Power(dcp.Om0,4)*cos(cst.phie)*(-(sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_e0,2))*(Power(dcp.beta,3)*Power(dcp.eps,2)*cst.mu_e0*(-1 + Power(cst.mu_e0,2)) + 4*(-1 + dcp.w2)*dcp.beta*cst.mu_e0*dcp.Om0*(-dcp.eps + dcp.w2*dcp.Om0) - 2*(-1 + dcp.w2)*dcp.Om0*((-1 + dcp.w2)*dcp.eps + 2*dcp.w2*dcp.Om0) + 
+          Power(dcp.beta,2)*dcp.eps*((-1 + dcp.w2)*dcp.eps*(-1 + Power(cst.mu_e0,2)) + (2*Power(dcp.w2,2) - 2*Power(cst.mu_e0,2) + dcp.w2*(-1 + Power(cst.mu_e0,2)))*dcp.Om0))*cos(cst.phi1)) - 
+     dcp.beta*(-1 + Power(cst.mu_e0,2))*(dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_e0,2))*(dcp.eps*(-1 + dcp.w2 + dcp.beta*cst.mu_e0) - (-1 + dcp.w2)*dcp.w2*dcp.Om0)*cos(cst.phi1 - 2*cst.phie) + 
+        2*(Power(dcp.eps,2)*(-1 + dcp.w2 + dcp.beta*cst.mu_e0)*(-1 + dcp.beta*cst.mu_01*cst.mu_e0) + dcp.eps*((-1 + cst.mu_01)*(-1 + dcp.beta*cst.mu_e0) + Power(dcp.w2,2)*(1 - dcp.beta*cst.mu_01*cst.mu_e0) + dcp.w2*(-3 + cst.mu_01 + dcp.beta*cst.mu_e0 + dcp.beta*cst.mu_01*cst.mu_e0))*dcp.Om0 + dcp.w2*(-1 + dcp.w2 + cst.mu_01 - dcp.w2*cst.mu_01)*Power(dcp.Om0,2))*cos(cst.phie) - 
+        Power(dcp.w2,2)*dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_e0,2))*dcp.Om0*cos(cst.phi1 + 2*cst.phie)));
+    
+    c[2]= Power(dcp.w2,2)*dcp.eps*Power(dcp.Om0,4)*(-4*dcp.beta*dcp.Om0*cos(cst.phi1)*(sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_e0,2))*(Power(dcp.eps,2)*(-1 + dcp.w2 + dcp.beta*cst.mu_e0)*(-1 + dcp.beta*cst.mu_01*cst.mu_e0) + dcp.eps*((-1 + cst.mu_01)*(-1 + dcp.beta*cst.mu_e0) + Power(dcp.w2,2)*(1 - dcp.beta*cst.mu_01*cst.mu_e0) + dcp.w2*(-3 + cst.mu_01 + dcp.beta*cst.mu_e0 + dcp.beta*cst.mu_01*cst.mu_e0))*dcp.Om0 + 
+           dcp.w2*(-1 + dcp.w2 + cst.mu_01 - dcp.w2*cst.mu_01)*Power(dcp.Om0,2)) + dcp.beta*dcp.eps*(-1 + Power(cst.mu_01,2))*(-1 + Power(cst.mu_e0,2))*(dcp.eps*(-1 + dcp.w2 + dcp.beta*cst.mu_e0) + dcp.w2*dcp.Om0)*cos(cst.phi1 - cst.phie))*cos(cst.phie) + 
+     (Power(dcp.beta,2)*dcp.eps*(-1 + Power(cst.mu_e0,2))*(2*Power(dcp.eps,2) + Power(dcp.beta,2)*Power(dcp.eps,2) - Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_01,2) - 4*dcp.beta*Power(dcp.eps,2)*cst.mu_01*cst.mu_e0 - Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_e0,2) + 3*Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_01,2)*Power(cst.mu_e0,2) + 4*dcp.eps*dcp.Om0 - 4*dcp.w2*dcp.eps*dcp.Om0 - 4*dcp.eps*cst.mu_01*dcp.Om0 - 
+          4*dcp.beta*dcp.eps*cst.mu_01*cst.mu_e0*dcp.Om0 + 4*dcp.w2*dcp.beta*dcp.eps*cst.mu_01*cst.mu_e0*dcp.Om0 + 4*dcp.beta*dcp.eps*Power(cst.mu_01,2)*cst.mu_e0*dcp.Om0 + 2*Power(dcp.Om0,2) - 4*dcp.w2*Power(dcp.Om0,2) + 2*Power(dcp.w2,2)*Power(dcp.Om0,2) - 4*cst.mu_01*Power(dcp.Om0,2) + 4*dcp.w2*cst.mu_01*Power(dcp.Om0,2) + 2*Power(cst.mu_01,2)*Power(dcp.Om0,2) - 2*Power(dcp.w2,2)*Power(cst.mu_01,2)*Power(dcp.Om0,2) + 
+          4*dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_e0,2))*(dcp.eps*(-1 + dcp.beta*cst.mu_01*cst.mu_e0) + (-1 + dcp.w2 + cst.mu_01)*dcp.Om0)*cos(cst.phi1 - cst.phie) + Power(dcp.beta,2)*Power(dcp.eps,2)*(-1 + Power(cst.mu_01,2))*(-1 + Power(cst.mu_e0,2))*cos(2*(cst.phi1 - cst.phie)))*Power(cos(cst.phie),2))/2. + 
+     (-1 + Power(cst.mu_01,2))*Power(dcp.Om0,2)*Power(cos(cst.phi1),2)*(dcp.eps*(2*dcp.w2*(-1 + dcp.beta*cst.mu_e0) + Power(-1 + dcp.beta*cst.mu_e0,2) + Power(dcp.w2,2)*(1 + Power(dcp.beta,2)*(-3 + 2*Power(cst.mu_e0,2)))) - 2*(-1 + dcp.w2)*dcp.w2*(-1 + dcp.beta*cst.mu_e0)*dcp.Om0 + 3*Power(dcp.w2,2)*Power(dcp.beta,2)*dcp.eps*(-1 + Power(cst.mu_e0,2))*cos(2*cst.phie)));
+    
+    c[3]= 2*Power(dcp.w2,2)*Power(dcp.Om0,5)*cos(cst.phi1)*(-((-1 + Power(cst.mu_01,2))*dcp.Om0*cos(cst.phi1)*(Power(dcp.eps,2)*(-1 + dcp.w2 + dcp.beta*cst.mu_e0)*(-1 + dcp.beta*cst.mu_01*cst.mu_e0) + dcp.eps*((-1 + cst.mu_01)*(-1 + dcp.beta*cst.mu_e0) + Power(dcp.w2,2)*(1 - dcp.beta*cst.mu_01*cst.mu_e0) + dcp.w2*(-3 + cst.mu_01 + dcp.beta*cst.mu_e0 + dcp.beta*cst.mu_01*cst.mu_e0))*dcp.Om0 + dcp.w2*(-1 + dcp.w2 + cst.mu_01 - dcp.w2*cst.mu_01)*Power(dcp.Om0,2) + 
+          dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_e0,2))*(dcp.eps*(-1 + dcp.w2 + dcp.beta*cst.mu_e0) + dcp.w2*dcp.Om0)*cos(cst.phi1 - cst.phie))) - 2*Power(dcp.w2,2)*dcp.beta*dcp.eps*Power(1 - Power(cst.mu_01,2),1.5)*sqrt(1 - Power(cst.mu_e0,2))*Power(dcp.Om0,2)*Power(cos(cst.phi1),2)*cos(cst.phie) + 
+     dcp.beta*dcp.eps*(sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_e0,2))*(Power(dcp.eps,2)*Power(-1 + dcp.beta*cst.mu_01*cst.mu_e0,2) + 2*dcp.eps*(-1 + dcp.w2 + cst.mu_01)*(-1 + dcp.beta*cst.mu_01*cst.mu_e0)*dcp.Om0 - (-1 + dcp.w2)*(-1 + cst.mu_01)*(-1 + dcp.w2 + cst.mu_01 + dcp.w2*cst.mu_01)*Power(dcp.Om0,2)) + 
+        2*dcp.beta*dcp.eps*(-1 + Power(cst.mu_01,2))*(-1 + Power(cst.mu_e0,2))*(dcp.eps*(-1 + dcp.beta*cst.mu_01*cst.mu_e0) + (-1 + dcp.w2 + cst.mu_01)*dcp.Om0)*cos(cst.phi1 - cst.phie) + Power(dcp.beta,2)*Power(dcp.eps,2)*Power(1 - Power(cst.mu_01,2),1.5)*Power(1 - Power(cst.mu_e0,2),1.5)*Power(cos(cst.phi1 - cst.phie),2))*cos(cst.phie));
+    
+    c[4]= (Power(dcp.w2,2)*(-1 + Power(cst.mu_01,2))*Power(dcp.Om0,6)*Power(cos(cst.phi1),2)*(2*Power(dcp.eps,2) + Power(dcp.beta,2)*Power(dcp.eps,2) - Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_01,2) - 4*dcp.beta*Power(dcp.eps,2)*cst.mu_01*cst.mu_e0 - Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_e0,2) + 3*Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_01,2)*Power(cst.mu_e0,2) + 4*dcp.eps*dcp.Om0 - 
+       4*dcp.w2*dcp.eps*dcp.Om0 - 4*dcp.eps*cst.mu_01*dcp.Om0 - 4*dcp.beta*dcp.eps*cst.mu_01*cst.mu_e0*dcp.Om0 + 4*dcp.w2*dcp.beta*dcp.eps*cst.mu_01*cst.mu_e0*dcp.Om0 + 4*dcp.beta*dcp.eps*Power(cst.mu_01,2)*cst.mu_e0*dcp.Om0 + 2*Power(dcp.Om0,2) - 4*dcp.w2*Power(dcp.Om0,2) + Power(dcp.w2,2)*Power(dcp.Om0,2) - 4*cst.mu_01*Power(dcp.Om0,2) + 4*dcp.w2*cst.mu_01*Power(dcp.Om0,2) + 2*Power(cst.mu_01,2)*Power(dcp.Om0,2) - Power(dcp.w2,2)*Power(cst.mu_01,2)*Power(dcp.Om0,2) + 
+       Power(dcp.w2,2)*(-1 + Power(cst.mu_01,2))*Power(dcp.Om0,2)*cos(2*cst.phi1) + 4*dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_e0,2))*(dcp.eps*(-1 + dcp.beta*cst.mu_01*cst.mu_e0) + (-1 + dcp.w2 + cst.mu_01)*dcp.Om0)*cos(cst.phi1 - cst.phie) + Power(dcp.beta,2)*Power(dcp.eps,2)*cos(2*(cst.phi1 - cst.phie)) - 
+       Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_01,2)*cos(2*(cst.phi1 - cst.phie)) - Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_e0,2)*cos(2*(cst.phi1 - cst.phie)) + Power(dcp.beta,2)*Power(dcp.eps,2)*Power(cst.mu_01,2)*Power(cst.mu_e0,2)*cos(2*(cst.phi1 - cst.phie))))/2.;
+    
+    double f=c[4], df=0.;
+    
+    for(int i=3; i>=0; i--)
+    {
+        df= df*w1+f;
+        f= f*w1 + c[i];
+    }
+    
+    return std::make_pair(f, df);    
+}
 
-
-
-
-
-
-
+//----------------------------------------------------------------------------------------
 
 
 

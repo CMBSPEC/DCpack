@@ -24,7 +24,8 @@ class DCintegrand
   public:
     DCintegrand(void *userdata);
     bool set_constellation(const double xx[]);
-    bool set_integrand();
+    bool set_integrand_standard_parametrization();
+    bool set_integrand_conditional_kernel();
     //the integrand takes already into account the 2pi factor 
     //from the trivial phi2 integration, and the jacobian.
     double get_integrand();
@@ -32,7 +33,10 @@ class DCintegrand
     double get_mu02_min();
     double get_mu02_max();
     
+    bool ask_is_conditional_kernel();
+    
     double set_integrand_ExternalIntegrator(double mu02);
+    std::pair<double, double> Discriminant_w1_lim(double w1);
 
   private:
     DCparams dcp;
@@ -42,7 +46,8 @@ class DCintegrand
     long double Normalization; //Normalize the DC emissivity by the Lightmann limit emissivity
     
     long double G, Omegas;
-    bool set_G();
+    bool set_G_standard_parametrization();
+    bool set_G_conditional_kernel();
     bool set_Omegas();
     bool set_Jacobian();
     
@@ -54,7 +59,6 @@ class DCintegrand
     void set_XGOmegas_w1();
     void set_XGOmegas_w2();
     
-    
     long double rho, A, B, a, b, c, x, z;
     void set_auxiliaryvariables();
     
@@ -63,29 +67,39 @@ class DCintegrand
     void set_alphas();
     
     long double w1;
+    std::vector<long double> mu_02_of_w1;
+    long double A1_mu02, A2_mu02;
     bool set_w1();
+    bool set_mu02();
     
     double moment;
     void set_moment();
+
+    long double w1_max;
+    double w1_min;
     
     double phie_min, phie_max;
     
     double mu_e0_min, mu_e0_max;
     double mu_01_min, mu_01_max;
     long double mu_02_min, mu_02_max;
+    bool set_cst_mu02_value_and_boundaries(double xx4);
+    bool set_cst_w1_value_and_boundaries(double xx4);
     
     bool is_negw1expected = false;
     
     bool theta_H = false;
-    
 };
 
 bool DCintegrator(DCparams, double *, double *, double *, int *);
 
-double DCint_ExternalInt_forwarder(double mu02, void* context);
+double DCint_ExternalInt_forwarder(double mu02, void *context);
 
-std::tuple<double, double> w1_mu02_a(const double mue, const DCparams dcp);
-std::tuple<double, double> w1_mu02_b(const double mue, const DCparams dcp);
+std::pair<double, double> w1limits_forwarder_pair(double w1, void *context);
+double w1limits_forwarder_double(double w1, void *context);
+
+std::pair<double, double> w1_mu02_a(const double mue, const DCparams dcp);
+std::pair<double, double> w1_mu02_b(const double mue, const DCparams dcp);
 
 double w1_mu02_a(const double phie, const DCparams dcp, const double mue);
 double w1_mu02_b(const double phie, const DCparams dcp, const double mue);
@@ -94,9 +108,5 @@ bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg);
 bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r);
 
 bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, double phie_neg_val);
-
-double Power(double base, double exp);
-double Power(double base, int exp);
-
 
 #endif

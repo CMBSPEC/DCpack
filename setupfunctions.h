@@ -20,6 +20,7 @@ struct DCparams
     bool is_suave = false;
     bool is_bruteforce = false;
     bool is_patterson = false;
+    bool is_conditionalKernel = false;
 };
 
 class runparams
@@ -29,6 +30,7 @@ class runparams
     
     std::string f_name = "defaultoutputfile.dat";
     bool is_parsefile=false;
+    bool is_experimental=false;
     
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
@@ -37,7 +39,7 @@ class runparams
 //number of sample points to produce the plots
     int num_points = 10;
 //number of iterations to produce the plots
-    int iterations = 2;
+    int iterations = 1;
     
     bool preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern);
     
