@@ -928,16 +928,29 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
                 }
                 else if((-fxmin1)>1.e-14 && (-fxmin2)>1.e-14)//we used -fdfx
                 {
-                    std::stringstream mess;
-                    mess << "dBrent failed, both fxmin positive, that is peculiar\n";
-                    mess << w1_min << " " << fmin << " " << w1_max << " " << fmax << std::endl;
-                    mess << "w2 = " << dcp.w2 << std::endl;
-                    mess << "phie = " << cst.phie << std::endl;
-                    mess << "phi1 = " << cst.phi1 << std::endl;
-                    mess << "mue  = " << cst.mu_e0 << std::endl;
-                    mess << "mu1  = " << cst.mu_01 << std::endl;
-                    printerror(mess.str());
-                    return true;
+                    if(-fxmin1 > -fxmin2)
+                    {
+                        left_brakets[1] = w1_min;
+                        right_brakets[1] = left_brakets[2] = xmin1;
+                        right_brakets[2] = (xmin1 + xmin2)/2.;
+                    }
+                    else
+                    {
+                        left_brakets[1] = (xmin1 + xmin2)/2.;
+                        right_brakets[1] = left_brakets[2] = xmin2;
+                        right_brakets[2] = w1_max;
+                    }
+                    
+//                     std::stringstream mess;
+//                     mess << "dBrent failed, both fxmin positive, that is peculiar\n";
+//                     mess << std::setprecision(15) << xmin1 << " " << fxmin1 << " " << xmin2 << " " << fxmin2 << std::endl;
+//                     mess << "w2 = " << dcp.w2 << std::endl;
+//                     mess << "phie = " << cst.phie << std::endl;
+//                     mess << "phi1 = " << cst.phi1 << std::endl;
+//                     mess << "mue  = " << cst.mu_e0 << std::endl;
+//                     mess << "mu1  = " << cst.mu_01 << std::endl;
+//                     printerror(mess.str());
+//                     return true;
                 }
                 else if((-fxmin1)>1.e-14)
                 {
