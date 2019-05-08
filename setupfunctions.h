@@ -18,9 +18,11 @@ struct DCparams
     int n_moment_mu02 = 0;
     
     bool is_suave = false;
+    bool is_vegas = false;
     bool is_bruteforce = false;
     bool is_patterson = false;
-    bool is_conditionalKernel = false;
+    bool is_conditionalKernel_mu02 = false;
+    bool is_conditionalKernel_mue0 = false;
 };
 
 class runparams

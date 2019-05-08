@@ -36,7 +36,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:splkbm:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbm:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -59,8 +59,12 @@ int main(int argc, char *argv[])
                 is_log_w = true;
                 break;
                 
-            case 's':
+            case 'S':
                 rp.dcpar.is_suave = true;
+                break;
+                
+            case 'V':
+                rp.dcpar.is_vegas = true;
                 break;
                 
             case 'b':
@@ -72,7 +76,11 @@ int main(int argc, char *argv[])
                 break;
                 
             case 'k':
-                rp.dcpar.is_conditionalKernel = true;
+                rp.dcpar.is_conditionalKernel_mu02 = true;
+                break;
+                
+            case 'K':
+                rp.dcpar.is_conditionalKernel_mue0 = true;
                 break;
                 
             case 'm':
@@ -97,10 +105,12 @@ int main(int argc, char *argv[])
                           << "  -f <file> \tParameter file name\n"
                           << "  -w \t\tIntegrates the emissivity for a single w2 value\n"
                           << "  -l \t\tUse logarithmically spaced w2\n"
-                          << "  -s \t\tUse Suave integration routine (default= Cuhre)\n"
+                          << "  -S \t\tUse SUAVE integration routine (default= Cuhre)\n"
+                          << "  -V \t\tUse VEGAS integration routine (default= Cuhre)\n"
                           << "  -b \t\tUse is_bruteforce mu_02 domain (UNRELIABLE RESULTS)\n"
                           << "  -p \t\tUse Patterson integration scheme for innermost integral\n"
-                          << "  -k \t\tUse Conditional Kernel approach\n"
+                          << "  -k \t\tUse Conditional Kernel mu02 approach\n"
+                          << "  -K \t\tUse Conditional Kernel mue0 approach\n"
                           << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculates n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
@@ -112,6 +122,18 @@ int main(int argc, char *argv[])
         }
     }
     
+    if(rp.dcpar.is_conditionalKernel_mue0 && rp.dcpar.is_conditionalKernel_mu02)
+    {
+        printerror("cannot use both mu_e0 and mu_02 conditional kernel at once, choose one");
+        return 1;
+    }
+    
+    if(rp.dcpar.is_suave && rp.dcpar.is_vegas)
+    {
+        printerror("cannot use both VEGAS and SUAVE integration strategies at once, choose one");
+        return 1;
+    }
+    
 //Greeting message
     if(vrb>0)
     {
@@ -120,11 +142,12 @@ int main(int argc, char *argv[])
         printfineline();
         
         if(is_singlew2) std::cout << "Running in single w2 mode\n";
-        if(rp.dcpar.is_conditionalKernel) std::cout << "Using the standard parametrization\n";
+        if(rp.dcpar.is_conditionalKernel_mu02) std::cout << "Using the standard parametrization\n";
         else std::cout << "Using the Conditional Kernel parametrization\n";
         if(rp.dcpar.is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
-        if(!rp.dcpar.is_suave) std::cout << "Using Cuhre";
-        else std::cout << "Using Suave";
+        if(rp.dcpar.is_suave) std::cout << "Using SUAVE";
+        else if(rp.dcpar.is_vegas) std::cout << "Using VEGAS";
+        else std::cout << "Using Cuhre";
         if(rp.dcpar.is_patterson) std::cout << "+Patterson";
         std::cout << " integration scheme\n\n";
     }
@@ -189,7 +212,8 @@ int main(int argc, char *argv[])
     {
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
-        double w2_min = rp.dcpar.is_conditionalKernel ?
+        double w2_min = rp.dcpar.is_conditionalKernel_mu02 || 
+                        rp.dcpar.is_conditionalKernel_mue0 ?
                         0.4 : rp.shy * rp.dcpar.wmin;
 
 //w2 is not only bounded from below: it must also not exceed w_max.

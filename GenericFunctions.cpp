@@ -22,7 +22,24 @@ double Power(double base, double exp)
 }
 
 //----------------------------------------------------------------------------------------
+long double Power(long double base, long double exp)
+{
+    return pow(base, exp);    
+}
+
+//----------------------------------------------------------------------------------------
 double Power(double base, int exp)
+{
+    if(exp==0) return 1.;
+    else if(exp==1) return base;
+    else if(exp==2) return base*base;
+    else if(exp==3) return base*base*base;
+    else if(exp==4) return base*base*base*base;
+    else return pow(base, exp);    
+}
+
+//----------------------------------------------------------------------------------------
+long double Power(long double base, int exp)
 {
     if(exp==0) return 1.;
     else if(exp==1) return base;

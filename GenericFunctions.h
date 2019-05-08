@@ -32,6 +32,8 @@ extern int vrb;
 //========================================================================================
 double Power(double base, double exp);
 double Power(double base, int exp);
+long double Power(long double base, int exp);
+long double Power(long double base, long double exp);
 
 //========================================================================================
 // BRACKETING

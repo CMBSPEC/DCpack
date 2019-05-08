@@ -67,10 +67,11 @@ class DCintegrand
     void set_alphas();
     
     long double w1;
-    std::vector<long double> mu_02_of_w1;
-    long double A1_mu02, A2_mu02;
+    std::vector<long double> mu_of_w1;
+    long double A1_mu, A2_mu;
     bool set_w1();
     bool set_mu02();
+    bool set_mue0();
     
     double moment;
     void set_moment();
@@ -83,6 +84,9 @@ class DCintegrand
     double mu_e0_min, mu_e0_max;
     double mu_01_min, mu_01_max;
     long double mu_02_min, mu_02_max;
+    
+    bool set_cst_phie_value_and_boundaries(double xx4);
+    bool set_cst_mue0_value_and_boundaries(double xx4);
     bool set_cst_mu02_value_and_boundaries(double xx4);
     bool set_cst_w1_value_and_boundaries(double xx4);
     

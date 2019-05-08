@@ -98,15 +98,28 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     {
         of_sstr << "_SUAVE";
     }
+    if(dcpar.is_vegas)
+    {
+        of_sstr << "_VEGAS";
+    }
     
     if(dcpar.is_patterson)
     {
         of_sstr << "_Patterson";
     }
     
-    if(dcpar.is_conditionalKernel)
+    if(dcpar.is_conditionalKernel_mu02)
     {
-        of_sstr << "_CondKern";
+        of_sstr << "_CondKernMU02";
+    }
+    if(dcpar.is_conditionalKernel_mue0)
+    {
+        of_sstr << "_CondKernMUe0";
+    }
+    
+    if(dcpar.is_bruteforce)
+    {
+        of_sstr << "_BruteForce";
     }
     
     of_sstr << ".dat";
