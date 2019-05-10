@@ -2081,25 +2081,30 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     }
     if(dcpar.is_vegas)
     {
+        long long int neval;
         int ndim = 5;//number of dimensions of the integral
         int ncomp = 1;//number of components of the integrand. 1 since it's a scalar
-        int nvec = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
+        long long int nvec = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
         double epsrel = DC_FUN_EPSREL;//requested relative precision. Let's be conservative.
         double epsabs = DC_FUN_EPSABS;//requested absolute precision. Let's be conservative.
         int verbose = std::min(std::max(vrb-2,0),3);
         int flags = 0;//too complicate, read CUBA documentation. I think 0 is fine in most cases.
         int seed = 0;
-        int MINEVAL = 100000;
-        long int MAXEVAL = 1000000000;
+        long long int MINEVAL = 100000;
+        long long int MAXEVAL = 10000000000;
+//         std::cout << MAXEVAL << std::endl;
+//         MAXEVAL = 20000000000;
+//         std::cout << MAXEVAL << std::endl;
+//         exit(1);
         //    int MAXEVAL = 50000;//minimum and maximum amount of evaluations
-        int nstart = 1000;
-        int nincrease = 500;
-        int nbatch = 1000;
+        long long int nstart = 1000;
+        long long int nincrease = 500;
+        long long int nbatch = 1000;
         int gridno = 1;
         char STATEFILE[] = "";//don't store internal state
         void *SPIN = NULL;//CUBA takes the trash out like a big boy.
 
-        Vegas(ndim, ncomp, Integrand, &dcpar, nvec,
+        llVegas(ndim, ncomp, Integrand, &dcpar, nvec,
               epsrel, epsabs, verbose | flags, seed,
               MINEVAL, MAXEVAL, nstart, nincrease, nbatch, gridno,
               STATEFILE, SPIN, &neval, fail, integral, err, prob);
@@ -2113,7 +2118,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
 
         if(vrb>1)
         {
-            printf("VEGAS RESULT:\tnregions %d\tneval %d\tfail %d\n",
+            printf("VEGAS RESULT:\tnregions %d\tneval %Ld\tfail %d\n",
                     nregions, neval, *fail);
             printf("VEGAS RESULT:\t%.8f +- %.8f\tp = %.3f\n",
                     (double)integral[0], (double)err[0], (double)prob[0]);
