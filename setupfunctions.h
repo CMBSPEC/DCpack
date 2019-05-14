@@ -23,6 +23,7 @@ struct DCparams
     bool is_patterson = false;
     bool is_conditionalKernel_mu02 = false;
     bool is_conditionalKernel_mue0 = false;
+    bool is_doppler_regime = false;
 };
 
 class runparams

@@ -1438,17 +1438,59 @@ bool DCintegrand::set_X()
     X = - 8*c 
         - 2*(a*a + b*b)*x 
         + 2*(a*b - c)*(-8 - a*b + c + (a + b)*(2 + x))
-        + (4*x*(
-              (A + B)*(1 + x)
-            + x*x*(1 - z) 
-            + 2*z 
-            - (a*A + b*B)*(2 + ((1 - x)*z)/x))
-          )/(A*B) 
+        + 4*(
+              x*(
+                 (A + B)*(1 + x)
+                 + x*x*(1 - z) 
+                 + 2*z 
+                )
+              - (a*A + b*B)*(
+                             x*2 
+                             + ((1 - x)*z)
+                            )
+             )/(A*B) 
         - 2*(a*b + c*(1 - x))*rho;
     
+    if(dcp.is_doppler_regime)
+    {
+        X = (4*(alpha_e0 - w1*alpha_e1 - dcp.w2*alpha_e2)*(Power(alpha_e0,4)*Power(dcp.eps,3)*Power(dcp.Om0,3) + 
+       Power(w1,4)*Power(alpha_e1,4)*Power(dcp.eps,3)*Power(dcp.Om0,3) + 
+       Power(w1,2)*Power(alpha_e1,2)*dcp.eps*dcp.Om0*(-1 + 2*dcp.w2*alpha_e2*dcp.eps*dcp.Om0) + 
+       2*w1*alpha_e1*(1 - dcp.w2*alpha_e2*dcp.eps*dcp.Om0 + 
+          Power(dcp.w2,2)*Power(alpha_e2,2)*Power(dcp.eps,2)*Power(dcp.Om0,2)) + 
+       dcp.w2*alpha_e2*(2 - dcp.w2*alpha_e2*dcp.eps*dcp.Om0 + Power(dcp.w2,3)*Power(alpha_e2,3)*Power(dcp.eps,3)*Power(dcp.Om0,3)) + 
+       Power(alpha_e0,2)*dcp.eps*dcp.Om0*(-1 + 2*dcp.w2*alpha_e2*dcp.eps*dcp.Om0 + 2*w1*alpha_e1*dcp.eps*dcp.Om0*(1 + dcp.w2*alpha_e2*dcp.eps*dcp.Om0)) - 
+       2*alpha_e0*(1 - dcp.w2*alpha_e2*dcp.eps*dcp.Om0 + Power(dcp.w2,2)*Power(alpha_e2,2)*Power(dcp.eps,2)*Power(dcp.Om0,2) + 
+          Power(w1,2)*Power(alpha_e1,2)*Power(dcp.eps,2)*Power(dcp.Om0,2)*(1 + dcp.w2*alpha_e2*dcp.eps*dcp.Om0) + 
+          w1*alpha_e1*dcp.eps*dcp.Om0*(-1 - 2*dcp.w2*alpha_e2*dcp.eps*dcp.Om0 + 
+             Power(dcp.w2,2)*Power(alpha_e2,2)*Power(dcp.eps,2)*Power(dcp.Om0,2)))))/
+   (Power(w1,2)*Power(dcp.w2,2)*Power(alpha_e0,2)*Power(alpha_e1,2)*Power(alpha_e2,2)*Power(dcp.eps,4)*
+     Power(dcp.Om0,4));
+    }
+        
     if(X!=X)
     {
-        printerror("X is NaN");
+        std::stringstream mess;
+        
+        mess << "X is NaN"
+        << "\n" << - 8*c 
+        << "\n" <<  - 2*(a*a + b*b)*x 
+        << "\n" <<  + 2*(a*b - c)*(-8 - a*b + c + (a + b)*(2 + x))
+        << "\n" <<  + (4*(
+              x*(
+                 (A + B)*(1 + x)
+                 + x*x*(1 - z) 
+                 + 2*z 
+                )
+              - (a*A + b*B)*(
+                             x*2 
+                             + ((1 - x)*z)
+                            )
+             )
+          )/(A*B) 
+        << "\n" <<  - 2*(a*b + c*(1 - x))*rho;
+        
+        printerror(mess.str());
         return true;
     }
     
@@ -1464,6 +1506,16 @@ bool DCintegrand::set_G_standard_parametrization()
             + alpha_01 * dcp.Om0 
             - alpha_12 * dcp.Om0 * dcp.w2
         ));
+        
+    if(dcp.is_doppler_regime)
+    {
+        G = 1./
+        (dcp.eps*(
+              alpha_e1 * dcp.eps 
+//             + alpha_01 * dcp.Om0 
+//             - alpha_12 * dcp.Om0 * dcp.w2
+        ));
+    }
         
     if(dbg>6)
     {
@@ -1638,6 +1690,19 @@ bool DCintegrand::set_w1()
             +          alpha_01 * dcp.Om0
             - dcp.w2 * alpha_12 * dcp.Om0
          );
+         
+    if(dcp.is_doppler_regime)
+    {
+        w1 = (
+                       alpha_e0 * dcp.eps
+            - dcp.w2 * alpha_e2 * dcp.eps
+//             - dcp.w2 * alpha_02 * dcp.Om0
+         )/(
+                       alpha_e1 * dcp.eps
+//             +          alpha_01 * dcp.Om0
+//             - dcp.w2 * alpha_12 * dcp.Om0
+         );
+    }
      
     if(w1!=w1)
     {
@@ -1972,9 +2037,12 @@ void DCintegrand::set_auxiliaryvariables()
     long double kappa2 = dcp.w2 * alpha_e2 * (long double)(dcp.eps * dcp.Om0);
     long double kappa3 =        - alpha_e0 * (long double)(dcp.eps * dcp.Om0);
     
-    long double tau1 =        - w1 * alpha_01 * (long double)(dcp.Om0*dcp.Om0);
-    long double tau2 =    - dcp.w2 * alpha_02 * (long double)(dcp.Om0*dcp.Om0);
-    long double tau3 = w1 * dcp.w2 * alpha_12 * (long double)(dcp.Om0*dcp.Om0);
+    long double tau1 = dcp.is_doppler_regime ? 0 :
+                                       - w1 * alpha_01 * (long double)(dcp.Om0*dcp.Om0);
+    long double tau2 = dcp.is_doppler_regime ? 0 :
+                                   - dcp.w2 * alpha_02 * (long double)(dcp.Om0*dcp.Om0);
+    long double tau3 = dcp.is_doppler_regime ? 0 :
+                                w1 * dcp.w2 * alpha_12 * (long double)(dcp.Om0*dcp.Om0);
     
     long double kappabar1 = - kappa1 + tau1 + tau3;
     long double kappabar2 = - kappa2 + tau2 + tau3;

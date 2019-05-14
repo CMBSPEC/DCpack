@@ -36,7 +36,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbm:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbDm:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -83,6 +83,10 @@ int main(int argc, char *argv[])
                 rp.dcpar.is_conditionalKernel_mue0 = true;
                 break;
                 
+            case 'D':
+                rp.dcpar.is_doppler_regime = true;
+                break;
+                
             case 'm':
                 rp.dcpar.n_moment_energy = atoi(optarg);
                 break;
@@ -111,6 +115,7 @@ int main(int argc, char *argv[])
                           << "  -p \t\tUse Patterson integration scheme for innermost integral\n"
                           << "  -k \t\tUse Conditional Kernel mu02 approach\n"
                           << "  -K \t\tUse Conditional Kernel mue0 approach\n"
+                          << "  -D \t\tUse Doppler regime approximated expression\n"
                           << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculates n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
@@ -134,6 +139,13 @@ int main(int argc, char *argv[])
         return 1;
     }
     
+    if((rp.dcpar.is_conditionalKernel_mu02||rp.dcpar.is_conditionalKernel_mue0)
+       && rp.dcpar.is_doppler_regime)
+    {    
+         printerror("Doppler regime not yet supported with conditional kernel");
+         return 1;
+    }
+    
 //Greeting message
     if(vrb>0)
     {
@@ -142,9 +154,13 @@ int main(int argc, char *argv[])
         printfineline();
         
         if(is_singlew2) std::cout << "Running in single w2 mode\n";
-        if(rp.dcpar.is_conditionalKernel_mu02) std::cout << "Using the standard parametrization\n";
-        else std::cout << "Using the Conditional Kernel parametrization\n";
+        
+        if(rp.dcpar.is_conditionalKernel_mu02) std::cout << "Using the mu02 Conditional Kernel parametrization\n";
+        else if(rp.dcpar.is_conditionalKernel_mue0) std::cout << "Using the mue0 Conditional Kernel parametrization\n";
+        else std::cout << "Using the standard parametrization\n";
+        
         if(rp.dcpar.is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
+        
         if(rp.dcpar.is_suave) std::cout << "Using SUAVE";
         else if(rp.dcpar.is_vegas) std::cout << "Using VEGAS";
         else std::cout << "Using Cuhre";
@@ -270,6 +286,8 @@ int main(int argc, char *argv[])
 
 //I loop over the number of iterations
     int iter = 0;
+    int counter = 1;
+    int total_iterations = rp.num_points * pow(5./3., rp.iterations-1);
     while(true)
     {
 //I loop over the new batch of points and perform the integration
@@ -287,6 +305,9 @@ int main(int argc, char *argv[])
                 do_error_exit = true;
                 goto restore_value;
             }
+            
+            std::cout << "[" << counter << "/" << total_iterations << "(approx)]      \r";
+            counter++;
             
             if(H_w2==0.)
             {
