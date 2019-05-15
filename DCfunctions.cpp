@@ -1138,7 +1138,6 @@ bool DCintegrand::set_integrand_standard_parametrization()
         printerror("set_Jacobian failed");
         return true;
     }
-    set_moment();
     
     if(false && w1 < 3.e-4)//[TODO] fine tune this value
     {
@@ -1187,69 +1186,114 @@ bool DCintegrand::set_integrand_standard_parametrization()
 //             return false;
         }
     }
-    
-    
-    if(set_X())
+    else if(dcp.w2 < 3.e-3)//[TODO] fine tune this value
     {
-        printerror("set_X failed");
-        return true;
-    }
-    if(set_G_standard_parametrization())
-    {
-        printerror("set_G failed");
-        return true;
-    }
-    if(set_Omegas())
-    {
-        printerror("set_Omegas failed");
-        return true;
-    }
-    
-    if(dbg>3)
-    {
-        std::cout << "Jacobian= " << Jacobian
-                  << ",\tX= " << X
-                  << ",\tG= " << G
-                  << ",\tOmegas= " << Omegas 
-                  << ",\t(E-E')^n= " << moment << std::endl;
-    }
-    
+        set_XGOmegas_w2();
 //the integral is already multiplied by 2pi to take into account the trivial 
 //phi2 integration.
-    integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
-    
-    if(integrand < 0.)
-    {
-        std::stringstream errormess;
+        integrand = 2.*M_PI * Jacobian * XGOmegas_w2 / Normalization;
         
-        errormess << "integrand is negative\n";
+        if(integrand < 0.)
+        {
+            std::stringstream errormess;
+            
+            errormess << "integrand is negative\n";
+            
+            errormess << std::setprecision(15) << "w2= " << dcp.w2
+                    << ",\tset_XGOmegas_w1= " << XGOmegas_w1 << std::endl
+                    << "A: " << XGOmegas_w1_dbg_A
+                    << "\nB: " << XGOmegas_w1_dbg_B
+                    << "\nC: " << XGOmegas_w1_dbg_C
+                    << "\nD: " << XGOmegas_w1_dbg_D
+                    << "\nE: " << XGOmegas_w1_dbg_E << std::endl;
         
-        errormess << std::setprecision(15) << "w2= " << dcp.w2
-                << ",\tJacobian= " << Jacobian
-                << ",\tX= " << X
-                << ",\tG= " << G
-                << ",\tOmegas= " << Omegas << std::endl;
-    
-        errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-        errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-        errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                << "mu_e0_max= " << mu_e0_max << ",\t"
-                << "mu_e0= "     << cst.mu_e0 << std::endl;
-        errormess << "  mu_01_min= " << mu_01_min << ",\t" 
-                << "mu_01_max= " << mu_01_max << ",\t"
-                << "mu_01= "     << cst.mu_01 << std::endl;
-        errormess << "  mu_02_min= " << mu_02_min << ",\t" 
-                << "mu_02_max= " << mu_02_max << ",\t"
-                << "mu_02= "     << cst.mu_02 << std::endl;
-        errormess << "w1= " << w1 << std::endl;      
-        
-        printerror(errormess.str());
-                  
-        return true;
+            errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+            errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+            errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                    << "mu_e0_max= " << mu_e0_max << ",\t"
+                    << "mu_e0= "     << cst.mu_e0 << std::endl;
+            errormess << "  mu_01_min= " << mu_01_min << ",\t" 
+                    << "mu_01_max= " << mu_01_max << ",\t"
+                    << "mu_01= "     << cst.mu_01 << std::endl;
+            errormess << "  mu_02_min= " << mu_02_min << ",\t" 
+                    << "mu_02_max= " << mu_02_max << ",\t"
+                    << "mu_02= "     << cst.mu_02 << std::endl;
+            errormess << "w1= " << w1 << std::endl;      
+            
+            printerror(errormess.str());
+            return true;
+                    
+//             integrand = 0;//in this specific regime, if the integrand is negative it is
+//                           //for cathastrophic cancellations near the boundaries.
+//                           //Since this happen in a measure-0 domain, we can safely neglect
+//                           //these points
+//             return false;
+        }
     }
-    
+    else
+    {
+        if(set_X())
+        {
+            printerror("set_X failed");
+            return true;
+        }
+        if(set_G_standard_parametrization())
+        {
+            printerror("set_G failed");
+            return true;
+        }
+        if(set_Omegas())
+        {
+            printerror("set_Omegas failed");
+            return true;
+        }
+        
+        if(dbg>3)
+        {
+            std::cout << "Jacobian= " << Jacobian
+                    << ",\tX= " << X
+                    << ",\tG= " << G
+                    << ",\tOmegas= " << Omegas 
+                    << ",\t(E-E')^n= " << moment << std::endl;
+        }
+        
+    //the integral is already multiplied by 2pi to take into account the trivial 
+    //phi2 integration.
+        integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
+        
+        if(integrand < 0.)
+        {
+            std::stringstream errormess;
+            
+            errormess << "integrand is negative\n";
+            
+            errormess << std::setprecision(15) << "w2= " << dcp.w2
+                    << ",\tJacobian= " << Jacobian
+                    << ",\tX= " << X
+                    << ",\tG= " << G
+                    << ",\tOmegas= " << Omegas << std::endl;
+        
+            errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+            errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+            errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                    << "mu_e0_max= " << mu_e0_max << ",\t"
+                    << "mu_e0= "     << cst.mu_e0 << std::endl;
+            errormess << "  mu_01_min= " << mu_01_min << ",\t" 
+                    << "mu_01_max= " << mu_01_max << ",\t"
+                    << "mu_01= "     << cst.mu_01 << std::endl;
+            errormess << "  mu_02_min= " << mu_02_min << ",\t" 
+                    << "mu_02_max= " << mu_02_max << ",\t"
+                    << "mu_02= "     << cst.mu_02 << std::endl;
+            errormess << "w1= " << w1 << std::endl;      
+            
+            printerror(errormess.str());
+                    
+            return true;
+        }
+    }
 //Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
 //funny going on with the frequencies.
+    set_moment();
     integrand = integrand * moment;
     
     return false;
