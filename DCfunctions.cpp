@@ -30,6 +30,8 @@
 #define DC_FUN_MAXITERATIONS 100
 #define DC_FUN_WMINSLACK 0.1
 
+#define DC_FUN_W2SOFT 1.e-4 //fine tuned value, should be fine in most cases
+
 #if REALSIZE == 16
 #include "cubaq.h"
 #elif REALSIZE == 10
@@ -52,6 +54,24 @@ static int Integrand(const int *ndim, const cubareal xx[],
     if(vrb>6)
     {
         std::cout << "DCintegrand has been initialized\n";
+    }
+    
+    if(dcint.ask_is_w2_small())
+    {
+        if(dcint.set_constellation_w2_soft(xx))
+        {
+            std::cerr << "ERROR occurred in dcint.set_constellation_w2_soft\n";
+            return -999;//value used to abort integration in cuba
+        }
+        
+        if(dcint.set_integrand_w2_soft())
+        {
+            std::cerr << "ERROR occurred in dcint.set_integrand_w2_soft\n";
+            return -999;//value used to abort integration in cuba
+        }
+        
+        ff[0] = dcint.get_integrand();
+        return 0;       
     }
     
     if(dcint.set_constellation(xx))
@@ -215,6 +235,47 @@ bool DCintegrand::set_constellation(const double xx[])
         if(set_cst_phie_value_and_boundaries(xx[3])) return true;
         if(set_cst_mu02_value_and_boundaries(xx[4])) return true;
     }
+    
+    return false;
+}
+
+//----------------------------------------------------------------------------------------
+bool DCintegrand::set_constellation_w2_soft(const double xx[])
+{
+    if(dbg>7)
+    {
+        for(int i = 0; i<3; i++)
+        {
+            std::cout << "xxs= " << xx[i] << "  ";
+        }
+        std::cout << "\n";
+    }
+    if(dbg>3)
+    {
+        std::cerr << "Setting boundaries and constellation\n";
+    }
+
+//========================================================================================
+//  SET phi1
+//========================================================================================
+    cst.phi1 = xx[0] * 2. * M_PI;
+
+//========================================================================================
+//  SET mu_e0
+//========================================================================================  
+    mu_e0_min = -1.;
+    mu_e0_max =  1.;
+    
+    cst.mu_e0 = (mu_e0_max - mu_e0_min) * xx[1] + mu_e0_min;
+    
+//========================================================================================
+//  SET mu_e1
+//
+//  Pay attention to the fact that we store mu_e1 in the mu_02 variable that is not used
+//========================================================================================
+    mu_02_min = -1.;
+    mu_02_max = 1.;
+    cst.mu_02 = (mu_02_max - mu_02_min) * xx[2] + mu_02_min;
     
     return false;
 }
@@ -1186,50 +1247,6 @@ bool DCintegrand::set_integrand_standard_parametrization()
 //             return false;
         }
     }
-    else if(dcp.w2 < 3.e-3)//[TODO] fine tune this value
-    {
-        set_XGOmegas_w2();
-//the integral is already multiplied by 2pi to take into account the trivial 
-//phi2 integration.
-        integrand = 2.*M_PI * Jacobian * XGOmegas_w2 / Normalization;
-        
-        if(integrand < 0.)
-        {
-            std::stringstream errormess;
-            
-            errormess << "integrand is negative\n";
-            
-            errormess << std::setprecision(15) << "w2= " << dcp.w2
-                    << ",\tset_XGOmegas_w1= " << XGOmegas_w1 << std::endl
-                    << "A: " << XGOmegas_w1_dbg_A
-                    << "\nB: " << XGOmegas_w1_dbg_B
-                    << "\nC: " << XGOmegas_w1_dbg_C
-                    << "\nD: " << XGOmegas_w1_dbg_D
-                    << "\nE: " << XGOmegas_w1_dbg_E << std::endl;
-        
-            errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
-            errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
-            errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                    << "mu_e0_max= " << mu_e0_max << ",\t"
-                    << "mu_e0= "     << cst.mu_e0 << std::endl;
-            errormess << "  mu_01_min= " << mu_01_min << ",\t" 
-                    << "mu_01_max= " << mu_01_max << ",\t"
-                    << "mu_01= "     << cst.mu_01 << std::endl;
-            errormess << "  mu_02_min= " << mu_02_min << ",\t" 
-                    << "mu_02_max= " << mu_02_max << ",\t"
-                    << "mu_02= "     << cst.mu_02 << std::endl;
-            errormess << "w1= " << w1 << std::endl;      
-            
-            printerror(errormess.str());
-            return true;
-                    
-//             integrand = 0;//in this specific regime, if the integrand is negative it is
-//                           //for cathastrophic cancellations near the boundaries.
-//                           //Since this happen in a measure-0 domain, we can safely neglect
-//                           //these points
-//             return false;
-        }
-    }
     else
     {
         if(set_X())
@@ -1290,6 +1307,57 @@ bool DCintegrand::set_integrand_standard_parametrization()
                     
             return true;
         }
+    }
+//Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
+//funny going on with the frequencies.
+    set_moment();
+    integrand = integrand * moment;
+    
+    return false;
+}
+
+//----------------------------------------------------------------------------------------
+bool DCintegrand::set_integrand_w2_soft()
+{
+    set_alphas_w2_soft();
+    
+    if(set_Jacobian_w2_soft())
+    {
+        printerror("set_Jacobian failed");
+        return true;
+    }
+    
+    set_XGOmegas_w2_3int();
+    
+//the integral is already multiplied by 2pi to take into account the trivial 
+//phi2 integration.
+    integrand = 2.*M_PI * Jacobian * XGOmegas_w2 / Normalization;
+    
+    if(integrand < 0. || integrand!=integrand)
+    {
+        std::stringstream errormess;
+        
+        errormess << "integrand is " << integrand << "\n";
+        
+        errormess << std::setprecision(15) << "w2= " << dcp.w2
+                << ",\tset_XGOmegas_w2_3int= " << XGOmegas_w2 << std::endl;
+    
+        errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+        errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+        errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                << "mu_e0_max= " << mu_e0_max << ",\t"
+                << "mu_e0= "     << cst.mu_e0 << std::endl;
+        errormess << "  mu_01_min= " << mu_01_min << ",\t" 
+                << "mu_01_max= " << mu_01_max << ",\t"
+                << "mu_01= "     << cst.mu_01 << std::endl;
+        errormess << "  mu_02_min= " << mu_02_min << ",\t" 
+                << "mu_02_max= " << mu_02_max << ",\t"
+                << "mu_02= "     << cst.mu_02 << std::endl;
+        errormess << "w1= " << w1 << std::endl;      
+        
+        printerror(errormess.str());
+        return true;
+                
     }
 //Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
 //funny going on with the frequencies.
@@ -1462,6 +1530,12 @@ double DCintegrand::get_integrand()
 bool DCintegrand::ask_is_conditional_kernel()
 {
     return dcp.is_conditionalKernel_mu02 || dcp.is_conditionalKernel_mue0;
+}
+
+//---------------------------------------------------------------------------------------
+bool DCintegrand::ask_is_w2_small()
+{
+    return dcp.w2 < DC_FUN_W2SOFT;
 }
 
 //---------------------------------------------------------------------------------------
@@ -1689,6 +1763,50 @@ bool DCintegrand::set_Jacobian()
 }
 
 //---------------------------------------------------------------------------------------
+bool DCintegrand::set_Jacobian_w2_soft()
+{
+    double j_phi1 = 2.*M_PI;
+    double j_mu_e0 = mu_e0_max - mu_e0_min;
+    double j_mu_e1 = mu_02_max - mu_02_min;//Remember mu_e1 was saved in mu_02
+
+    Jacobian = j_phi1 * j_mu_e0 * j_mu_e1;
+    
+    if(dbg>3)
+    {
+        std::cout << "j_phi1= " << j_phi1 
+                << "\nj_mu_e0= " << j_mu_e0
+                << "\nj_mu_e1= " << j_mu_e1
+                << std::endl;
+    }
+    
+    if(Jacobian!=Jacobian)
+    {
+        printerror("Jacobian is NaN");
+        return true;
+    }
+    else if(Jacobian<0.)
+    {
+        std::stringstream mess;
+        mess << "Jacobian is negative. Detected error in the calculated boundaries." << std::endl << std::setprecision(15);
+        mess << w1_min << " " << " " << w1_max << " " << std::endl;
+        mess << "w2 = " << dcp.w2 << std::endl;
+        mess << "phie = " << cst.phie << std::endl;
+        mess << "phi1 = " << cst.phi1 << std::endl;
+        mess << "mue  = " << cst.mu_e0 << std::endl;
+        mess << "mu1  = " << cst.mu_01 << std::endl;
+        mess << std::fabs(w1_max - w1_min) << " < " <<std::numeric_limits<double>::epsilon()*20. << "\n";
+        if(std::fabs(w1_max - w1_min) < std::numeric_limits<double>::epsilon()*20.)
+        {
+            mess << std::fabs(w1_max - w1_min) << " < " <<std::numeric_limits<double>::epsilon()*20. << "\n";
+        }
+        printerror(mess.str());
+        return true;
+    }
+    
+    return false;
+}
+
+//---------------------------------------------------------------------------------------
 void DCintegrand::set_alphas()
 {
     long double mu_e1 =   cst.mu_e0 * cst.mu_01
@@ -1718,6 +1836,23 @@ void DCintegrand::set_alphas()
 //     <<alpha_02 << "\n"
 //     <<alpha_12 << "\n";
 //     std::cout << mess.str();
+    
+    return;
+}
+
+//---------------------------------------------------------------------------------------
+void DCintegrand::set_alphas_w2_soft()
+{
+//Remember that mu_e1 is saved in mu_02
+    cst.mu_01 =   cst.mu_e0 * cst.mu_02
+                   + cos(cst.phi1) * sqrt(1.L-cst.mu_e0*cst.mu_e0)
+                                              * sqrt(1.L-cst.mu_02*cst.mu_02);
+                               
+    alpha_e0 = 1.L- dcp.beta * cst.mu_e0;
+    alpha_e1 = 1.L- dcp.beta * cst.mu_02;//Remember that mu_e1 is saved in mu_02
+    
+    alpha_01 = 1.L- cst.mu_01;
+//all the alphas has the right name
     
     return;
 }
@@ -2151,7 +2286,10 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
 
     if(dcpar.is_suave)
         {
-        int NDIM = 5;//number of dimensions of the integral
+        int ndim;//number of dimensions of the integral
+        if(dcpar.w2 < DC_FUN_W2SOFT)  ndim = 3;
+        else ndim = 5;
+        
         int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
         int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
         double EPSREL = 1.e-3;//requested relative precision. Let's be conservative.
@@ -2170,7 +2308,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         char STATEFILE[] = "";//don't store internal state
         void *SPIN = NULL;//CUBA takes the trash out like a big boy.
         
-        Suave(NDIM, NCOMP, Integrand, &dcpar, NVEC,
+        Suave(ndim, NCOMP, Integrand, &dcpar, NVEC,
                 EPSREL, EPSABS, VERBOSE | FLAGS, SEED,
                 MINEVAL, MAXEVAL, NNEW, NMIN, FLATNESS,
                 STATEFILE, SPIN,
@@ -2194,7 +2332,10 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     if(dcpar.is_vegas)
     {
         long long int neval;
-        int ndim = 5;//number of dimensions of the integral
+        int ndim;//number of dimensions of the integral
+        if(dcpar.w2 < DC_FUN_W2SOFT)  ndim = 3;
+        else ndim = 5;
+        
         int ncomp = 1;//number of components of the integrand. 1 since it's a scalar
         long long int nvec = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
         double epsrel = DC_FUN_EPSREL;//requested relative precision. Let's be conservative.
@@ -2238,7 +2379,11 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     }
     else//default to cuhre
     {
-        int ndim = dcpar.is_patterson ? 4 : 5;//number of dimensions of the integral
+        int ndim;//number of dimensions of the integral
+        if(dcpar.w2 < DC_FUN_W2SOFT) ndim = 3;
+        else if(dcpar.is_patterson) ndim = 4;
+        else ndim = 5;
+        
         int ncomp = 1;//number of components of the integrand. 1 since it's a scalar
         int nvec = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
         double epsrel = DC_FUN_EPSREL;//requested relative precision. Let's be conservative.
@@ -2868,6 +3013,96 @@ void DCintegrand::set_XGOmegas_w2()
         std::cout << "---\nXGOmegas_w2 here:"
                   << "  w1= " << w1 << "\n  w2= " << dcp.w2 
                   << "\n  Om0= " << dcp.Om0 
+                  << "\n  XGOmegas_w2= " << XGOmegas_w2 << "\n---\n";
+    }
+    return;
+}
+
+//----------------------------------------------------------------------------------------
+void DCintegrand::set_XGOmegas_w2_3int()
+{
+    long double w1 = alpha_e0 / (alpha_e1 + alpha_01*dcp.Om0/dcp.eps);
+    
+    long double Delta0 = 1.L + alpha_e0 * dcp.eps * dcp.Om0
+                             - alpha_e1 * dcp.eps * dcp.Om0 * w1;
+    
+    Delta0 = Delta0 < 1.L? 1 : Delta0;                             
+                             
+    long double Delta = dcp.eps + dcp.Om0 - dcp.Om0*w1;
+                   
+    long double XGO_gamma1 = 
+          (2*w1)/(alpha_e1*Power(dcp.eps,2)) 
+        + (2*Power(w1,3)*alpha_e1)/(Power(alpha_e0,2)*Power(dcp.eps,2)) 
+        + (2*Power(w1,2))/(Power(alpha_e0,3)*Power(dcp.eps,4)*Power(dcp.Om0,2)) 
+        + 2/(alpha_e0*Power(alpha_e1,2)*Power(dcp.eps,4)*Power(dcp.Om0,2)) 
+        - (4*w1)/(Power(alpha_e0,2)*alpha_e1*Power(dcp.eps,4)*Power(dcp.Om0,2)) 
+        + (4*Power(w1,2))/(Power(alpha_e0,2)*Power(dcp.eps,3)*dcp.Om0) 
+        - (4*w1)/(alpha_e0*alpha_e1*Power(dcp.eps,3)*dcp.Om0);
+    
+    long double XGO_gamma2 = Delta0 < 1.01? //if Delta0 is small enough we use the taylor series
+    8*M_PI*(
+        2.L/3.L *(Delta0-1.L) - 0.2L*Power(Delta0-1.L,2) + 8.L/105.L*Power(Delta0-1.L,3)
+    )
+    :   8*M_PI*(
+            - 1. 
+            + Delta0/sqrt(-1 + Power(Delta0,2))
+                *log(
+//                     -(
+//                         dcp.beta*dcp.eps + (Delta0 + sqrt(-1.L + Power(Delta0,2)))
+//                                             *(Delta - (1.L + dcp.beta)*Delta0*dcp.eps)
+//                     )/(
+//                         dcp.beta*dcp.eps + (-Delta0 + sqrt(-1.L + Power(Delta0,2)))
+//                                             *(Delta + (-1.L + dcp.beta)*Delta0*dcp.eps)
+                    
+//                     sqrt(Power(Delta0,2) - 1.L) + Delta0
+
+                    1 + (alpha_01*alpha_e0*dcp.eps*Power(dcp.Om0,2))/(alpha_e1*dcp.eps + alpha_01*dcp.Om0) + sqrt((alpha_01*alpha_e0*dcp.eps*Power(dcp.Om0,2)*(2*alpha_e1*dcp.eps + alpha_01*dcp.Om0*(2 + alpha_e0*dcp.eps*dcp.Om0)))/Power(alpha_e1*dcp.eps + alpha_01*dcp.Om0,2))                    
+                )
+        );
+        
+    XGOmegas_w2 = XGO_gamma1 * XGO_gamma2 / dcp.w2/ dcp.Om0;
+    
+    if(XGOmegas_w2 < 0.)
+    {
+         XGOmegas_w2=0.;
+//         std::stringstream mess;
+//         
+//         mess << "XGOmegas_w2 < 0.";
+//         mess << "\nw1 = " << w1;
+//         mess << "\n" << alpha_e0 << "\n" <<  dcp.eps << "\n" << alpha_e1 << "\n" << alpha_01 << "\n" << dcp.Om0 << "\n" << alpha_e0 / (alpha_e1 + alpha_01*dcp.Om0/dcp.eps);
+//         
+//         printerror(mess.str());
+//         exit(1);
+    }
+    
+    if(XGOmegas_w2 != XGOmegas_w2)
+    {
+        std::stringstream mess;
+        
+        mess << "XGOmegas_w2 is nan";
+        mess << "\nw1 = " << w1;
+        mess << "\n" << alpha_e0 << "\n" <<  dcp.eps << "\n" << alpha_e1 << "\n" << alpha_01 << "\n" << dcp.Om0 << "\n" << alpha_e0 / (alpha_e1 + alpha_01*dcp.Om0/dcp.eps)
+                          << "\n  XGO_gamma1= " << XGO_gamma1 << ", XGO_gamma2= " << XGO_gamma2
+                  << "\n  w1= " << w1 << "\n  w2= " << dcp.w2 
+                  << "\nD= " << Delta << ", D0 = " << Delta0 
+                  << "\n  Om0= " << dcp.Om0 << ", eps= " <<  dcp.eps
+                  << "\n" << alpha_e0  << "\t" << alpha_e1 << "\t" << alpha_01
+                  << "\n" << 1 + (alpha_01*alpha_e0*dcp.eps*Power(dcp.Om0,2))/(alpha_e1*dcp.eps + alpha_01*dcp.Om0) + sqrt((alpha_01*alpha_e0*dcp.eps*Power(dcp.Om0,2)*(2*alpha_e1*dcp.eps + alpha_01*dcp.Om0*(2 + alpha_e0*dcp.eps*dcp.Om0)))/Power(alpha_e1*dcp.eps + alpha_01*dcp.Om0,2))     
+                  << "\n  XGOmegas_w2= " << XGOmegas_w2 << "\n---\n";
+        
+        
+        printerror(mess.str());
+        exit(1);
+    }
+    
+    if(dbg>6)
+    {
+        std::cout << "---\nXGOmegas_w2 here:"
+                  << "  XGO_gamma1= " << XGO_gamma1 << ", XGO_gamma2= " << XGO_gamma2
+                  << "\n  w1= " << w1 << "\n  w2= " << dcp.w2 
+                  << "\nD= " << Delta << ", D0 = " << Delta0 
+                  << "\n  Om0= " << dcp.Om0 << ", eps= " <<  dcp.eps
+                  << "\n" << alpha_e0  << "\t" << alpha_e1 << "\t" << alpha_01
                   << "\n  XGOmegas_w2= " << XGOmegas_w2 << "\n---\n";
     }
     return;

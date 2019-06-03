@@ -23,9 +23,13 @@ class DCintegrand
 {
   public:
     DCintegrand(void *userdata);
+    
     bool set_constellation(const double xx[]);
+    bool set_constellation_w2_soft(const double xx[]);
+    
     bool set_integrand_standard_parametrization();
     bool set_integrand_conditional_kernel();
+    bool set_integrand_w2_soft();
     //the integrand takes already into account the 2pi factor 
     //from the trivial phi2 integration, and the jacobian.
     double get_integrand();
@@ -34,6 +38,8 @@ class DCintegrand
     double get_mu02_max();
     
     bool ask_is_conditional_kernel();
+    
+    bool ask_is_w2_small();
     
     double set_integrand_ExternalIntegrator(double mu02);
     std::pair<double, double> Discriminant_w1_lim(double w1);
@@ -50,6 +56,7 @@ class DCintegrand
     bool set_G_conditional_kernel();
     bool set_Omegas();
     bool set_Jacobian();
+    bool set_Jacobian_w2_soft();
     
     long double X;
     double XGOmegas_w1;
@@ -58,6 +65,7 @@ class DCintegrand
     bool set_X();
     void set_XGOmegas_w1();
     void set_XGOmegas_w2();
+    void set_XGOmegas_w2_3int();
     
     long double rho, A, B, a, b, c, x, z;
     void set_auxiliaryvariables();
@@ -65,6 +73,7 @@ class DCintegrand
     long double alpha_e0, alpha_e1, alpha_e2;
     long double alpha_01, alpha_02, alpha_12;
     void set_alphas();
+    void set_alphas_w2_soft();
     
     long double w1;
     std::vector<long double> mu_of_w1;
