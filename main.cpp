@@ -11,6 +11,10 @@
 #include "setupfunctions.h"
 #include "DCfunctions.h"
 #include "adaptivesampling.h"
+#include "Patterson.h"
+
+extern const double DC_FUN_W2SOFT, DC_FUN_eHARD;
+extern const double DC_FUN_EPSREL, DC_FUN_EPSABS;
 
 int dbg = 0;
 int vrb = 1;
@@ -299,7 +303,17 @@ int main(int argc, char *argv[])
             double probability = 0.;
             int fail = 0; 
             
-            if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+            if(rp.dcpar.w2<DC_FUN_W2SOFT && rp.dcpar.eps > DC_FUN_eHARD)
+            {
+                double w1_a= 1.;
+                double w1_b= 4.*rp.dcpar.eps*rp.dcpar.eps/(1+4*rp.dcpar.eps*rp.dcpar.Om0);
+                H_w2 = Integrate_using_Patterson_adaptive(w1_a, w1_b,
+                                                  DC_FUN_EPSREL, DC_FUN_EPSABS,
+                                                  &Gsoft_ur,
+                                                  &rp.dcpar
+                                                 );
+            }
+            else if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
             {
                 std::cerr << "ERROR occurred in DCintegrator\n";
                 do_error_exit = true;

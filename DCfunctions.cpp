@@ -16,13 +16,13 @@
 #include "GenericFunctions.h"
 #include "setupfunctions.h"
 #include "DCfunctions.h"
-# include "Patterson.h"
+#include "Patterson.h"
 
 #define DC_FUN_NUMCORES 4
 #define DC_FUN_POINTS_PER_CORE 200000
 
-#define DC_FUN_EPSREL 1.e-3 
-#define DC_FUN_EPSABS 1.e-15
+extern const double DC_FUN_EPSREL = 1.e-3;
+extern const double DC_FUN_EPSABS = 1.e-15;
 
 //#define W1_TOL 1.e-5
 #define DC_FUN_W1_CORRECTION 1.e-10
@@ -30,7 +30,8 @@
 #define DC_FUN_MAXITERATIONS 100
 #define DC_FUN_WMINSLACK 0.1
 
-#define DC_FUN_W2SOFT 1.e-4 //fine tuned value, should be fine in most cases
+extern const double DC_FUN_W2SOFT = 1.e-4; //fine tuned value, should be fine in most cases
+extern const double DC_FUN_eHARD = 1.e2; //[TODO] fine tune this value
 
 #if REALSIZE == 16
 #include "cubaq.h"
@@ -3199,6 +3200,28 @@ std::pair<double, double> DCintegrand::Discriminant_w1_lim(double w1)
 
 //----------------------------------------------------------------------------------------
 
+double Gsoft_ur(const double w1, void* userdata)
+{
+    DCparams* dcp = reinterpret_cast<DCparams*>(userdata);
+    
+    double g = dcp->eps;
+    double o0 = dcp->Om0;
+    
+    double d = 1.-w1*o0/g;
+    double z = sqrt(1.-1./(w1*o0*o0));
+    double X = 1. + 2.*o0*o0*w1*(1.+z);
+    
+    double t1 = o0*(w1-4.*g*g*d)*(w1+3.*g*g*(1.+d*d));
+    double t2 = -2.*Power(w1*o0,3)*log(w1/4./g/g);
+    double t3 = o0*log(X)*(z*(6.*Power(g,4)*d*(1.+d*d)-2.*g*g*(1.-5*d+d*d)*w1-w1*w1/2.)
+                          -3.*g*g*w1*d*log(X));
+    double t4 = log(d)*(7.*Power(g,3)*(3.*d-1.)+6.*g*Power(w1*o0,2)+5./2.*Power(w1*o0,3)
+                        +3*g*g*w1*o0*d*log(d));
+    
+    double brace = t1+t2+t3+t4;
+    
+    return 3./32./Power(g,6)/Power(o0,3)/d/d*brace;//notice I multiplied for dOm1/dw1
+}
 
 
 

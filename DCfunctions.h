@@ -122,4 +122,6 @@ bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r);
 
 bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, double phie_neg_val);
 
+double Gsoft_ur(const double w1, void *userdata);
+
 #endif
