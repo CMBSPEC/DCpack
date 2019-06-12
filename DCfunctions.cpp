@@ -167,6 +167,8 @@ DCintegrand::DCintegrand(void *userdata)
     }
 
     Normalization = 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
+    Norm_cs = 128.*M_PI*dcp.Om0/(9.*dcp.w2)
+              *dcp.eps;               ;
     
 //w1 is not only bounded from below: it must also not exceed the total energy 
 //of the initial system.
@@ -1177,6 +1179,15 @@ bool DCintegrand::set_integrand_standard_parametrization()
     }
     
     set_alphas();
+    if(dcp.has_radiative_corrections)
+    {
+        if(set_mu02_cs())
+        {
+            printerror("set_mu02_cs failed");
+            return true;
+        }
+    }
+        
     if(set_w1())
     {
         printerror("set_w1 failed");
@@ -1307,6 +1318,89 @@ bool DCintegrand::set_integrand_standard_parametrization()
             printerror(errormess.str());
                     
             return true;
+        }
+    
+        if(dcp.has_radiative_corrections)
+        {
+            double intcs = 0.;
+            if(mu_of_w1_cs.size()==0) return false;
+            
+            for(int i=0; i<mu_of_w1_cs.size(); i++)
+            {
+                alpha_02_cs = 1. - mu_of_w1_cs[i];
+                
+                if(set_Gcs())
+                {
+                    printerror("set_Gcs failed");
+                    return true;
+                }
+                
+                set_alpha_cs();
+                
+                if(set_Xcs())
+                {
+                    printerror("set_Xcs failed");
+                    return true;
+                }
+                
+                if(dbg>3)
+                {
+                    std::cout << "Jacobian= " << Jacobian
+                            << ",\tX= " << Xcs
+                            << ",\tG= " << Gcs
+                            << ",\tOmegas= " << Omegas << std::endl;
+                }
+        
+                intcs += Xcs*Gcs *(phie_max-phie_min)*(mu_e0_max-mu_e0_min) / Norm_cs;
+                
+//                 if(intcs > 0.)
+//                 {
+//                     std::stringstream errormess;
+//                     
+//                     errormess << dcp.w2 << " " << integrand << " " << intcs << "\n"
+//                               << Xcs << " " << Gcs << " " << Norm_cs << std::endl;
+//                     
+//                     std::cout << errormess.str();
+//                 }
+                
+            }
+            
+//             if(intcs < 0)
+//             {
+//                 std::stringstream errormess;
+//                 
+//                 errormess << "int, intcs = " << integrand << ", " << intcs << "\n";
+//                 
+//                 printerror(errormess.str());
+//             }
+            
+//             std::stringstream mess;
+//             mess << integrand << " " << Xcs << " " << Gcs << "\n";
+//             std::cout << mess.str();
+            
+            if(intcs < 0.)
+            {
+                std::stringstream errormess;
+                
+                errormess << "intcs is negative\n";
+                
+                errormess << std::setprecision(15) << "w2= " << dcp.w2
+                        << ",\tJacobian= " << Jacobian
+                        << ",\tX= " << X
+                        << ",\tG= " << G
+                        << ",\tOmegas= " << Omegas << std::endl;
+                        
+                errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                        << "mu_e0_max= " << mu_e0_max << ",\t"
+                        << "mu_e0= "     << cst.mu_e0 << std::endl;
+                errormess << "  mu_01_min= " << mu_01_min << std::endl; 
+                
+                printerror(errormess.str());
+                        
+                exit(1);
+            }
+
+            integrand -= intcs;
         }
     }
 //Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
@@ -1617,6 +1711,83 @@ bool DCintegrand::set_X()
 }
 
 //---------------------------------------------------------------------------------------
+bool DCintegrand::set_Xcs()
+{
+    long double kappa  = dcp.eps*dcp.Om0        * alpha_e0;
+    long double kappap = dcp.eps*dcp.Om0*dcp.w2 * alpha_e2_cs;
+    
+    Xcs = kappa/kappap + kappap/kappa
+        + Power(alpha_02_cs/(dcp.eps*dcp.eps*alpha_e0*alpha_e2_cs)
+               - 1.L, 2)
+        -1.;
+        
+    if(Xcs!=Xcs)
+    {
+        std::stringstream mess;
+        
+        mess << "Xcs is NaN"
+        << "\n" << kappa
+        << "\n" << alpha_e2_cs
+        << "\n" << kappap
+        << "\n" << Power(alpha_02_cs/(dcp.eps*dcp.eps*alpha_e0*alpha_e2_cs)
+               - 1.L, 2)-1.;
+        
+        printerror(mess.str());
+        return true;
+    }
+    
+    if(Xcs<0.)
+    {
+        std::stringstream mess;
+        
+        mess << "Xcs <0."
+        << "\n" << kappa << " " << alpha_e2_cs
+        << "\n" << kappap
+        << "\n" << Power(alpha_02_cs/(dcp.eps*dcp.eps*alpha_e0*alpha_e2_cs)
+               - 1.L, 2)-1.
+        << "\n" << dcp.w2 << " " << (1.-dcp.beta)/(1+dcp.beta + 2.*dcp.Om0);
+        
+        printerror(mess.str());
+        exit(1);
+    }
+        
+    double y = asinh(sqrt((kappa-kappap)/2.));
+    
+    if(y<0.)
+    {
+        std::stringstream mess;
+        
+        mess << "y <0."
+        << "\n" << y
+        << "\n" << kappa << ", " << kappap
+        << "\n" << sqrt((kappa-kappap)/2.)
+        << "\n" << dcp.w2 << " " << (1.-dcp.beta)/(1+dcp.beta + 2.*dcp.Om0);
+        
+        printerror(mess.str());
+        return true;
+    }
+    
+    Xcs *= w1<dcp.wmin? 0. : 2.*log(dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y));
+    
+//     std::cout << 2*log(2.*dcp.wmin)*(1.-2.*y/tanh(2.*y)) << std::endl;
+    if(Xcs<0.)
+    {
+        std::stringstream mess;
+        
+        mess << "Xcs <0."
+        << "\n" << y << ", " << 1.-2.*y/tanh(2.*y) << ", " << 2.*log(dcp.Om0*dcp.wmin)
+        << "\n" << kappa << ", " << kappap
+        << "\n" << sqrt((kappa-kappap)/2.)
+        << "\n" << dcp.w2 << " " << (1.-dcp.beta)/(1+dcp.beta + 2.*dcp.Om0);
+        
+        printerror(mess.str());
+        return true;
+    }
+    
+    return false;
+}
+
+//---------------------------------------------------------------------------------------
 bool DCintegrand::set_G_standard_parametrization()
 {
     G = 1./
@@ -1653,6 +1824,34 @@ bool DCintegrand::set_G_standard_parametrization()
         return true;
     }
     
+    return false;
+}
+
+//---------------------------------------------------------------------------------------
+bool DCintegrand::set_Gcs()
+{
+    double mu_temp = 1.-alpha_02_cs;
+    Gcs=1./std::fabs(
+               A1_mu_cs - A2_mu_cs*mu_temp/(sqrt(1.-Power(mu_temp,2)))
+        );
+    
+    if(Gcs!=Gcs)
+    {
+        printerror("G is NaN");
+        return true;
+    }
+    else if(Gcs < 0.)
+    {
+        printerror("G is negative");
+        return true;
+    }
+        
+    if(dbg>6)
+    {
+        printf("---\nGcs here:\n  eps = %f\n  Om0 = %f\n  w2 = %f\n---\n",
+              dcp.eps, dcp.Om0, dcp.w2);
+    }
+
     return false;
 }
 
@@ -1842,6 +2041,17 @@ void DCintegrand::set_alphas()
 }
 
 //---------------------------------------------------------------------------------------
+void DCintegrand::set_alpha_cs()
+{     
+    double mu_02 = 1.L-alpha_02_cs;
+    double mu_e2 = mu_02*cst.mu_e0 + sqrt(1.-mu_02)*sqrt(1.-cst.mu_e0)*cos(cst.phie);
+    
+    alpha_e2_cs = 1.L- dcp.beta * mu_e2;
+    
+    return;
+}
+
+//---------------------------------------------------------------------------------------
 void DCintegrand::set_alphas_w2_soft()
 {
 //Remember that mu_e1 is saved in mu_02
@@ -1853,7 +2063,7 @@ void DCintegrand::set_alphas_w2_soft()
     alpha_e1 = 1.L- dcp.beta * cst.mu_02;//Remember that mu_e1 is saved in mu_02
     
     alpha_01 = 1.L- cst.mu_01;
-//all the alphas has the right name
+//all the alphas have the right name
     
     return;
 }
@@ -2099,6 +2309,98 @@ bool DCintegrand::set_mu02()
                 
     if(-1.<= temp1 && temp1 <=1. && (-A0-A1_mu*temp1)/A2_mu >= 0.) mu_of_w1.push_back(temp1);
     if(-1.<= temp2 && temp2 <=1. && (-A0-A1_mu*temp2)/A2_mu >= 0.) mu_of_w1.push_back(temp2);
+    
+    return false;
+}
+
+//---------------------------------------------------------------------------------------
+bool DCintegrand::set_mu02_cs()
+{
+    long double A0;
+    
+    A0= dcp.Om0*
+        (dcp.eps* (1. - dcp.w2 - dcp.beta*cst.mu_e0)
+         - dcp.w2*dcp.Om0
+        );
+    
+    A1_mu_cs= dcp.w2*dcp.Om0*(dcp.beta*dcp.eps*cst.mu_e0 + dcp.Om0);
+      
+    A2_mu_cs= dcp.w2*dcp.Om0*(
+               dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_e0,2))*cos(cst.phie)
+        );
+    
+    long double Disc = A2_mu_cs*A2_mu_cs*(A1_mu_cs*A1_mu_cs+A2_mu_cs*A2_mu_cs-A0*A0);
+    
+    if(Disc < 0.) return false;
+    
+    long double q = (A0*A1_mu_cs < 0.) ?
+                    -(A0*A1_mu_cs - sqrt(Disc)) :
+                    -(A0*A1_mu_cs + sqrt(Disc)) ;
+                    
+    long double temp1, temp2;
+    temp1 = q/(A1_mu_cs*A1_mu_cs + A2_mu_cs*A2_mu_cs);
+    temp2 = (A0*A0-A2_mu_cs*A2_mu_cs == 0.) ?
+                0. : A0*A0/q-A2_mu_cs*A2_mu_cs/q;
+    
+//     long double temp1 = (-A0*A1_mu02 + sqrt(Disc))/(A1_mu02*A1_mu02 + A2_mu02*A2_mu02);
+
+    if(dbg>3)
+    {
+        std::cout << "w2 = " << dcp.w2 << std::endl;
+        std::cout << "w1 = " << w1 << std::endl;
+        std::cout << "phie = " << cst.phie << std::endl;
+        std::cout << "phi1 = " << cst.phi1 << std::endl;
+        std::cout << "mue  = " << cst.mu_e0 << std::endl;
+        std::cout << "mu1  = " << cst.mu_01 << std::endl;
+        std::cout << "A0 = " << A0 << " " << A0*A0
+        << "\nA1 = " << A1_mu_cs  << " " << A1_mu_cs*A1_mu_cs
+        << "\nA2 = " << A2_mu_cs << " " << A2_mu_cs*A2_mu_cs
+        << "\nDisc = " << Disc
+        << "\n() = " << A1_mu_cs*A1_mu_cs+A2_mu_cs*A2_mu_cs-A0*A0
+        << "\nq = " << q
+        << "\ntemp1 = " << temp1
+        << "\ntemp2 = " << temp2
+        << "\n";
+    }    
+                
+    if(temp1!=temp1 || temp2!=temp2)
+    {
+        std::stringstream mess;
+        mess << "mu02 is NaN" << std::endl << std::setprecision(15);
+        mess << "w2 = " << dcp.w2 << std::endl;
+        mess << "w1 = " << w1 << std::endl;
+        mess << "phie = " << cst.phie << std::endl;
+        mess << "phi1 = " << cst.phi1 << std::endl;
+        mess << "mue  = " << cst.mu_e0 << std::endl;
+        mess << "mu1  = " << cst.mu_01 << std::endl;
+        mess << temp1 << " " << temp2 << std::endl;
+        mess << A0 << " " << A1_mu_cs << " " << A2_mu_cs  << "\n"
+        << q << " " << Disc << std::endl;
+        
+        mess << dcp.Om0*(
+            dcp.eps*(
+                1. - w1 - dcp.w2 - dcp.beta*cst.mu_e0 + w1*dcp.beta*cst.mu_01*cst.mu_e0
+            )
+            - dcp.w2*dcp.Om0
+            - w1*dcp.Om0*(
+                1. - dcp.w2 - cst.mu_01
+            )
+        )
+        << " " << dcp.beta
+        << " " << dcp.eps
+        << " " << sqrt(1L - (long double)Power(cst.mu_01,2))
+        << " " << sqrt(1L - (long double)Power(cst.mu_e0,2))
+        << " " << dcp.Om0*w1
+        << " " << cosl((long double)cst.phi1 - (long double)cst.phie)
+        << " " << std::endl;
+        
+            
+        printerror(mess.str());
+        return true;
+    }
+                
+    if(-1.<= temp1 && temp1 <=1. && (-A0-A1_mu_cs*temp1)/A2_mu_cs >= 0.) mu_of_w1_cs.push_back(temp1);
+    if(-1.<= temp2 && temp2 <=1. && (-A0-A1_mu_cs*temp2)/A2_mu_cs >= 0.) mu_of_w1_cs.push_back(temp2);
     
     return false;
 }

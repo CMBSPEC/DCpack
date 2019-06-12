@@ -11,7 +11,7 @@ struct DCparams
     double p_mom;
     double Om0  = 0.3;
     double w2   = 0.8;
-    double wmin = 1.e-2;
+    double wmin = 1.e-6;
     
     int n_moment_energy = 0;
     int n_moment_mu01 = 0;
@@ -24,6 +24,7 @@ struct DCparams
     bool is_conditionalKernel_mu02 = false;
     bool is_conditionalKernel_mue0 = false;
     bool is_doppler_regime = false;
+    bool has_radiative_corrections = false;
 };
 
 class runparams

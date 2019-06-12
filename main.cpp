@@ -40,7 +40,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbDm:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrDm:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -87,6 +87,10 @@ int main(int argc, char *argv[])
                 rp.dcpar.is_conditionalKernel_mue0 = true;
                 break;
                 
+            case 'r':
+                rp.dcpar.has_radiative_corrections = true;
+                break;
+                
             case 'D':
                 rp.dcpar.is_doppler_regime = true;
                 break;
@@ -120,6 +124,7 @@ int main(int argc, char *argv[])
                           << "  -k \t\tUse Conditional Kernel mu02 approach\n"
                           << "  -K \t\tUse Conditional Kernel mue0 approach\n"
                           << "  -D \t\tUse Doppler regime approximated expression\n"
+                          << "  -r \t\tRemove radiative correction divergence\n"
                           << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculates n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
@@ -147,6 +152,13 @@ int main(int argc, char *argv[])
        && rp.dcpar.is_doppler_regime)
     {    
          printerror("Doppler regime not yet supported with conditional kernel");
+         return 1;
+    }
+    
+    if((rp.dcpar.is_conditionalKernel_mu02||rp.dcpar.is_conditionalKernel_mue0)
+       && rp.dcpar.has_radiative_corrections)
+    {    
+         printerror("Radiative correction cannot be used with conditional kernel");
          return 1;
     }
     
@@ -250,8 +262,8 @@ int main(int argc, char *argv[])
         double w2_max = (w_crit < 1.) ?
 //                         w_max_energy         - std::max(w2_min, 0.0001) :
 //                         w_max_constellations - std::max(w2_min, 0.0001);
-                        w_max_energy         - rp.shy * rp.dcpar.wmin :
-                        w_max_constellations - rp.shy * rp.dcpar.wmin;
+                        w_max_energy         - 0.0001 :
+                        w_max_constellations - 0.0001;
                         
         if(vrb>0)
         {

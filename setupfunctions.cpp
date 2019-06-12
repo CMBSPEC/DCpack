@@ -127,6 +127,11 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         of_sstr << "_Doppler";
     }
     
+    if(dcpar.has_radiative_corrections)
+    {
+        of_sstr << "_RadCorr";
+    }
+    
     of_sstr << ".dat";
 
 //If a file with the same name already exists the program stops

@@ -50,6 +50,7 @@ class DCintegrand
     
     long double integrand, Jacobian;
     long double Normalization; //Normalize the DC emissivity by the Lightmann limit emissivity
+    long double Norm_cs;
     
     long double G, Omegas;
     bool set_G_standard_parametrization();
@@ -75,12 +76,23 @@ class DCintegrand
     void set_alphas();
     void set_alphas_w2_soft();
     
+    long double Xcs, Gcs;
+    long double alpha_02_cs, alpha_e2_cs;
+    
+    bool set_Xcs();
+    bool set_Gcs();
+    void set_alpha_cs();
+    
     long double w1;
     std::vector<long double> mu_of_w1;
     long double A1_mu, A2_mu;
     bool set_w1();
     bool set_mu02();
     bool set_mue0();
+    
+    bool set_mu02_cs();
+    std::vector<long double> mu_of_w1_cs;
+    long double A1_mu_cs, A2_mu_cs;
     
     double moment;
     void set_moment();
@@ -102,6 +114,7 @@ class DCintegrand
     bool is_negw1expected = false;
     
     bool theta_H = false;
+    bool theta_H_cs = true;
 };
 
 bool DCintegrator(DCparams, double *, double *, double *, int *);
