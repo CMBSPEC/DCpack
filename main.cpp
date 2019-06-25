@@ -40,7 +40,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrDm:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRDY:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -91,12 +91,20 @@ int main(int argc, char *argv[])
                 rp.dcpar.has_radiative_corrections = true;
                 break;
                 
+            case 'R':
+                rp.dcpar.is_w1_soft_removed = true;
+                break;
+                
             case 'D':
                 rp.dcpar.is_doppler_regime = true;
                 break;
                 
             case 'm':
                 rp.dcpar.n_moment_energy = atoi(optarg);
+                break;
+                
+            case 'Y':
+                rp.dcpar.Y00n0 = atoi(optarg);
                 break;
                 
             case 'o':
@@ -125,9 +133,11 @@ int main(int argc, char *argv[])
                           << "  -K \t\tUse Conditional Kernel mue0 approach\n"
                           << "  -D \t\tUse Doppler regime approximated expression\n"
                           << "  -r \t\tRemove radiative correction divergence\n"
-                          << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
-                          << "  -o <int>  \tCalculates n-th mu01 moment (not normalized)\n"
-                          << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
+                          << "  -R \t\tRemove soft w1 divergence\n"
+                          << "  -m <int>  \tCalculate n-th energy moment (not normalized)\n"
+                          << "  -o <int>  \tCalculate n-th mu01 moment (not normalized)\n"
+                          << "  -t <int>  \tCalculate n-th mu02 moment (not normalized)\n"
+                          << "  -Y <int>  \tCalculate H00n0\n"
                           << "  -d <int>  \tDebug level\n"
                           << "  -v <int>  \tVerbosity level\n"
                           << "  -e \t\tExperimental mode automatically overwrite output file\n"
@@ -156,9 +166,15 @@ int main(int argc, char *argv[])
     }
     
     if((rp.dcpar.is_conditionalKernel_mu02||rp.dcpar.is_conditionalKernel_mue0)
-       && rp.dcpar.has_radiative_corrections)
+       && (rp.dcpar.has_radiative_corrections || rp.dcpar.is_w1_soft_removed))
     {    
          printerror("Radiative correction cannot be used with conditional kernel");
+         return 1;
+    }
+    
+    if(rp.dcpar.has_radiative_corrections && rp.dcpar.is_w1_soft_removed)
+    {    
+         printerror("Choose only one normalization scheme");
          return 1;
     }
     

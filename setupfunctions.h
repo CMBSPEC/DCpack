@@ -17,6 +17,8 @@ struct DCparams
     int n_moment_mu01 = 0;
     int n_moment_mu02 = 0;
     
+    int Y00n0 = 0;
+    
     bool is_suave = false;
     bool is_vegas = false;
     bool is_bruteforce = false;
@@ -25,6 +27,7 @@ struct DCparams
     bool is_conditionalKernel_mue0 = false;
     bool is_doppler_regime = false;
     bool has_radiative_corrections = false;
+    bool is_w1_soft_removed = false;
 };
 
 class runparams

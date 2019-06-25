@@ -167,8 +167,7 @@ DCintegrand::DCintegrand(void *userdata)
     }
 
     Normalization = 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
-    Norm_cs = 128.*M_PI*dcp.Om0/(9.*dcp.w2)
-              *dcp.eps;               ;
+    Norm_cs = 128.*M_PI*dcp.Om0*dcp.eps/(9.*dcp.w2*dcp.w2);
     
 //w1 is not only bounded from below: it must also not exceed the total energy 
 //of the initial system.
@@ -1179,14 +1178,6 @@ bool DCintegrand::set_integrand_standard_parametrization()
     }
     
     set_alphas();
-    if(dcp.has_radiative_corrections)
-    {
-        if(set_mu02_cs())
-        {
-            printerror("set_mu02_cs failed");
-            return true;
-        }
-    }
         
     if(set_w1())
     {
@@ -1322,6 +1313,12 @@ bool DCintegrand::set_integrand_standard_parametrization()
     
         if(dcp.has_radiative_corrections)
         {
+            if(set_mu02_cs())
+            {
+                printerror("set_mu02_cs failed");
+                return true;
+            }
+            
             double intcs = 0.;
             if(mu_of_w1_cs.size()==0) return false;
             
@@ -1329,54 +1326,23 @@ bool DCintegrand::set_integrand_standard_parametrization()
             {
                 alpha_02_cs = 1. - mu_of_w1_cs[i];
                 
+                set_alpha_cs();
+                
                 if(set_Gcs())
                 {
                     printerror("set_Gcs failed");
                     return true;
                 }
                 
-                set_alpha_cs();
-                
                 if(set_Xcs())
                 {
                     printerror("set_Xcs failed");
                     return true;
                 }
-                
-                if(dbg>3)
-                {
-                    std::cout << "Jacobian= " << Jacobian
-                            << ",\tX= " << Xcs
-                            << ",\tG= " << Gcs
-                            << ",\tOmegas= " << Omegas << std::endl;
-                }
         
-                intcs += Xcs*Gcs *(phie_max-phie_min)*(mu_e0_max-mu_e0_min) / Norm_cs;
-                
-//                 if(intcs > 0.)
-//                 {
-//                     std::stringstream errormess;
-//                     
-//                     errormess << dcp.w2 << " " << integrand << " " << intcs << "\n"
-//                               << Xcs << " " << Gcs << " " << Norm_cs << std::endl;
-//                     
-//                     std::cout << errormess.str();
-//                 }
-                
+                intcs += Xcs*Gcs *(2.*phie_max-2.*phie_min)*(mu_e0_max-mu_e0_min) 
+                         / Norm_cs;
             }
-            
-//             if(intcs < 0)
-//             {
-//                 std::stringstream errormess;
-//                 
-//                 errormess << "int, intcs = " << integrand << ", " << intcs << "\n";
-//                 
-//                 printerror(errormess.str());
-//             }
-            
-//             std::stringstream mess;
-//             mess << integrand << " " << Xcs << " " << Gcs << "\n";
-//             std::cout << mess.str();
             
             if(intcs < 0.)
             {
@@ -1402,8 +1368,62 @@ bool DCintegrand::set_integrand_standard_parametrization()
 
             integrand -= intcs;
         }
+        
+        if(dcp.is_w1_soft_removed)
+        {
+            double intw1soft = 0.;
+            
+            set_XGOmegas_w1();
+//the integral is already multiplied by 2pi to take into account the trivial 
+//phi2 integration.
+            intw1soft = 2.*M_PI * Jacobian * XGOmegas_w1 / Normalization;
+        
+//             if(intw1soft < 0.)
+//             {
+//                 std::stringstream errormess;
+//                 
+//                 errormess << "intcs is negative\n";
+//                 
+//                 errormess << std::setprecision(15) << "w2= " << dcp.w2
+//                         << ",\tJacobian= " << Jacobian
+//                         << ",\tXGOmegas= " << XGOmegas_w1 << std::endl;
+//                         
+//                 errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+//                         << "mu_e0_max= " << mu_e0_max << ",\t"
+//                         << "mu_e0= "     << cst.mu_e0 << std::endl;
+//                 errormess << "  mu_01_min= " << mu_01_min << std::endl; 
+//                 
+//                 printerror(errormess.str());
+//                         
+//                 exit(1);
+//             }
+
+            integrand -= intw1soft;
+            
+//             if(dcp.w2 > 0.9 && integrand < 0.)
+//             {
+//                 std::stringstream errormess;
+//                 
+//                 errormess << "difference is negative\n";
+//                 
+//                 errormess << std::setprecision(15) << "w2= " << dcp.w2
+//                         << ",\tX*G*Omegas= " << X*G*Omegas
+//                         << ",\tXGOmegas= " << XGOmegas_w1 << std::endl;
+//                         
+//                 errormess << "  mu_e0= " << cst.mu_e0 << ",\n" 
+//                         << "mu_01= " << cst.mu_01 << ",\n"
+//                         << "mu_02= "     << cst.mu_02 << std::endl;
+//                         
+//                 errormess << " phie= " << cst.phie << ",\n"
+//                           << " phi1= " << cst.phi1 << "\n";
+//                 
+//                 printerror(errormess.str());
+//                         
+//                 exit(1);
+//             }
+        }
     }
-//Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
+//Multiplying by moment after checking the integrand is positive I am still sure there isn't anything 
 //funny going on with the frequencies.
     set_moment();
     integrand = integrand * moment;
@@ -1717,9 +1737,8 @@ bool DCintegrand::set_Xcs()
     long double kappap = dcp.eps*dcp.Om0*dcp.w2 * alpha_e2_cs;
     
     Xcs = kappa/kappap + kappap/kappa
-        + Power(alpha_02_cs/(dcp.eps*dcp.eps*alpha_e0*alpha_e2_cs)
-               - 1.L, 2)
-        -1.;
+         +Power(alpha_02_cs/(dcp.eps*dcp.eps*alpha_e0*alpha_e2_cs)
+              - 1.L, 2)-1;
         
     if(Xcs!=Xcs)
     {
@@ -1767,7 +1786,20 @@ bool DCintegrand::set_Xcs()
         return true;
     }
     
-    Xcs *= w1<dcp.wmin? 0. : 2.*log(dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y));
+//     std::stringstream mess;
+//     mess   << Xcs *2.*log(dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y))
+//     << " " << Xcs *2.*log(dcp.Om0*1.e-4) * (1.-2.*y/tanh(2.*y))
+//     << " " << Xcs *2.*log(dcp.Om0*1.e-13) * (1.-2.*y/tanh(2.*y))
+//     << " | " << dcp.wmin
+//     << " " << log(dcp.Om0*dcp.wmin)
+//     << " " << log(dcp.Om0*1.e-4)
+//     << " " << log(dcp.Om0*1.e-13)
+//     << " | ";
+    
+    Xcs *= 2.*log(2.*dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y));
+/*    
+    mess   << Xcs << "\n";
+    std::cout << mess.str();*/
     
 //     std::cout << 2*log(2.*dcp.wmin)*(1.-2.*y/tanh(2.*y)) << std::endl;
     if(Xcs<0.)
@@ -2044,7 +2076,8 @@ void DCintegrand::set_alphas()
 void DCintegrand::set_alpha_cs()
 {     
     double mu_02 = 1.L-alpha_02_cs;
-    double mu_e2 = mu_02*cst.mu_e0 + sqrt(1.-mu_02)*sqrt(1.-cst.mu_e0)*cos(cst.phie);
+    double mu_e2 = mu_02*cst.mu_e0 +  sqrt(1.-mu_02*mu_02)
+                                     *sqrt(1.-cst.mu_e0*cst.mu_e0)*cos(cst.phie);
     
     alpha_e2_cs = 1.L- dcp.beta * mu_e2;
     
@@ -2328,6 +2361,14 @@ bool DCintegrand::set_mu02_cs()
     A2_mu_cs= dcp.w2*dcp.Om0*(
                dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_e0,2))*cos(cst.phie)
         );
+    
+    if(A2_mu_cs == 0. && A1_mu_cs!=0.)
+    {
+        long double temp = -A0/A1_mu_cs;
+        if(-1.<= temp && temp <=1.) mu_of_w1_cs.push_back(temp);
+        
+        return false;
+    }
     
     long double Disc = A2_mu_cs*A2_mu_cs*(A1_mu_cs*A1_mu_cs+A2_mu_cs*A2_mu_cs-A0*A0);
     

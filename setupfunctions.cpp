@@ -132,6 +132,11 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         of_sstr << "_RadCorr";
     }
     
+    if(dcpar.is_w1_soft_removed)
+    {
+        of_sstr << "_RemSoftW1";
+    }
+    
     of_sstr << ".dat";
 
 //If a file with the same name already exists the program stops
