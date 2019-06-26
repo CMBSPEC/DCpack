@@ -137,6 +137,11 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         of_sstr << "_RemSoftW1";
     }
     
+    if(dcpar.Y00n0 > 0 || dcpar.Yn000 > 0)
+    {
+        of_sstr << "_H" << dcpar.Yn000 << "0" << dcpar.Y00n0 << "0";
+    }
+    
     of_sstr << ".dat";
 
 //If a file with the same name already exists the program stops

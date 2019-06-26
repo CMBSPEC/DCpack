@@ -40,7 +40,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRDY:m:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRDy:Y:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -107,6 +107,10 @@ int main(int argc, char *argv[])
                 rp.dcpar.Y00n0 = atoi(optarg);
                 break;
                 
+            case 'y':
+                rp.dcpar.Yn000 = atoi(optarg);
+                break;
+                
             case 'o':
                 rp.dcpar.n_moment_mu01 = atoi(optarg);
                 break;
@@ -137,6 +141,7 @@ int main(int argc, char *argv[])
                           << "  -m <int>  \tCalculate n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculate n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculate n-th mu02 moment (not normalized)\n"
+                          << "  -y <int>  \tCalculate Hn000\n"
                           << "  -Y <int>  \tCalculate H00n0\n"
                           << "  -d <int>  \tDebug level\n"
                           << "  -v <int>  \tVerbosity level\n"

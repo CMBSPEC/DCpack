@@ -18,6 +18,7 @@ struct DCparams
     int n_moment_mu02 = 0;
     
     int Y00n0 = 0;
+    int Yn000 = 0;
     
     bool is_suave = false;
     bool is_vegas = false;

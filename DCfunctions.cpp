@@ -10,8 +10,8 @@
 #include <tuple>
 #include <type_traits>
 #include <limits>
-//#include <boost/math/tools/roots.hpp>
-
+#include <boost/math/special_functions/spherical_harmonic.hpp>
+using boost::math::spherical_harmonic_r;
 
 #include "GenericFunctions.h"
 #include "setupfunctions.h"
@@ -1428,6 +1428,18 @@ bool DCintegrand::set_integrand_standard_parametrization()
     set_moment();
     integrand = integrand * moment;
     
+    if(dcp.Y00n0>0)
+    {
+        double Y00n0 = spherical_harmonic_r(dcp.Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
+        integrand *= Y00n0*2.*sqrt(M_PI);
+    }
+    
+    if(dcp.Yn000>0)
+    {
+        double Yn000 = spherical_harmonic_r(dcp.Yn000, 0, acos(1.L-alpha_02), 0.);
+        integrand *= Yn000*2.*sqrt(M_PI);      
+    }
+    
     return false;
 }
 
@@ -1477,7 +1489,19 @@ bool DCintegrand::set_integrand_w2_soft()
 //Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
 //funny going on with the frequencies.
     set_moment();
-    integrand = integrand * moment;
+    integrand *= moment;
+    
+    if(dcp.Y00n0>0)
+    {
+        double Y00n0 = spherical_harmonic_r(dcp.Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
+        integrand *= Y00n0*2.*sqrt(M_PI);
+    }
+    
+    if(dcp.Yn000>0)
+    {
+        double Yn000 = spherical_harmonic_r(dcp.Yn000, 0, acos(1.L-alpha_02), 0.);
+        integrand *= Yn000*2.*sqrt(M_PI);      
+    }
     
     return false;
 }
@@ -1624,13 +1648,25 @@ bool DCintegrand::set_integrand_conditional_kernel()
             return true;
         }
         
+        //Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
+//funny going on with the frequencies.
+        temp_integrand *= moment;
+        
+        if(dcp.Y00n0>0)
+        {
+            double Y00n0 = spherical_harmonic_r(dcp.Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
+            temp_integrand *= Y00n0*2.*sqrt(M_PI);
+        }
+        
+        if(dcp.Yn000>0)
+        {
+            double Yn000 = spherical_harmonic_r(dcp.Yn000, 0, acos(cst.mu_02), 0.);
+            temp_integrand *= Yn000*2.*sqrt(M_PI);      
+        }
+        
         integrand += temp_integrand;
         
     }
-    
-//Multiplying by moment after checking the integrand is positive I am still sure there isn't anythng 
-//funny going on with the frequencies.
-    integrand = integrand * moment;
     
     return false;
 }
