@@ -19,6 +19,11 @@ extern const double DC_FUN_EPSREL, DC_FUN_EPSABS;
 int dbg = 0;
 int vrb = 1;
 
+//flags specify mode in which the program has to run
+bool is_singlew2 = false;
+bool is_log_w = false;
+bool do_zoom = false;
+
 int main(int argc, char *argv[])
 {
 /*******************************************************************************
@@ -34,13 +39,9 @@ int main(int argc, char *argv[])
     
     runparams rp;
     
-//flags specify mode in which the program has to run
-    bool is_singlew2 = false;
-    bool is_log_w = false;
-    
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRDy:Y:m:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDZy:Y:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -71,6 +72,10 @@ int main(int argc, char *argv[])
                 rp.dcpar.is_vegas = true;
                 break;
                 
+            case 'Z':
+                do_zoom = true;
+                break;
+                
             case 'b':
                 rp.dcpar.is_bruteforce = true;
                 break;
@@ -88,10 +93,14 @@ int main(int argc, char *argv[])
                 break;
                 
             case 'r':
-                rp.dcpar.has_radiative_corrections = true;
+                rp.dcpar.remove_radiative_corrections = true;
                 break;
                 
             case 'R':
+                rp.dcpar.add_radiative_corrections = true;
+                break;
+                
+            case 's':
                 rp.dcpar.is_w1_soft_removed = true;
                 break;
                 
@@ -137,7 +146,9 @@ int main(int argc, char *argv[])
                           << "  -K \t\tUse Conditional Kernel mue0 approach\n"
                           << "  -D \t\tUse Doppler regime approximated expression\n"
                           << "  -r \t\tRemove radiative correction divergence\n"
-                          << "  -R \t\tRemove soft w1 divergence\n"
+                          << "  -R \t\tAdd full radiative corrections\n"
+                          << "  -s \t\tRemove soft w1 divergence\n"
+                          << "  -Z \t\tZooms around Om_min\n"
                           << "  -m <int>  \tCalculate n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculate n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculate n-th mu02 moment (not normalized)\n"
@@ -171,13 +182,15 @@ int main(int argc, char *argv[])
     }
     
     if((rp.dcpar.is_conditionalKernel_mu02||rp.dcpar.is_conditionalKernel_mue0)
-       && (rp.dcpar.has_radiative_corrections || rp.dcpar.is_w1_soft_removed))
+       && (rp.dcpar.remove_radiative_corrections ||
+           rp.dcpar.add_radiative_corrections || rp.dcpar.is_w1_soft_removed))
     {    
          printerror("Radiative correction cannot be used with conditional kernel");
          return 1;
     }
     
-    if(rp.dcpar.has_radiative_corrections && rp.dcpar.is_w1_soft_removed)
+    if((rp.dcpar.remove_radiative_corrections ||
+           rp.dcpar.add_radiative_corrections) && rp.dcpar.is_w1_soft_removed)
     {    
          printerror("Choose only one normalization scheme");
          return 1;
@@ -285,6 +298,20 @@ int main(int argc, char *argv[])
 //                         w_max_constellations - std::max(w2_min, 0.0001);
                         w_max_energy         - 0.0001 :
                         w_max_constellations - 0.0001;
+                   
+        if(do_zoom)
+        {
+            double temp_min = (1.-rp.dcpar.beta)
+                                       /(1.+rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+                                       
+            w2_min = std::max(w2_min, 0.95*temp_min);
+            
+            w2_max = w_max_constellations > 1.0005*temp_min? 1.0005*temp_min : 2.*w_max_constellations-temp_min;
+            w2_min = w_max_constellations > 1.0005*temp_min? 0.9995*temp_min : 2.*temp_min - w_max_constellations;
+            
+            rp.num_points = 200;
+            rp.iterations = 1;
+        }
                         
         if(vrb>0)
         {

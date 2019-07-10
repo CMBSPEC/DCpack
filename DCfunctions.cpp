@@ -21,7 +21,7 @@ using boost::math::spherical_harmonic_r;
 #define DC_FUN_NUMCORES 4
 #define DC_FUN_POINTS_PER_CORE 200000
 
-extern const double DC_FUN_EPSREL = 1.e-3;
+extern const double DC_FUN_EPSREL = 1.e-4;
 extern const double DC_FUN_EPSABS = 1.e-15;
 
 //#define W1_TOL 1.e-5
@@ -1311,7 +1311,7 @@ bool DCintegrand::set_integrand_standard_parametrization()
             return true;
         }
     
-        if(dcp.has_radiative_corrections)
+        if(dcp.remove_radiative_corrections || dcp.add_radiative_corrections)
         {
             if(set_mu02_cs())
             {
@@ -1344,27 +1344,27 @@ bool DCintegrand::set_integrand_standard_parametrization()
                          / Norm_cs;
             }
             
-            if(intcs < 0.)
-            {
-                std::stringstream errormess;
-                
-                errormess << "intcs is negative\n";
-                
-                errormess << std::setprecision(15) << "w2= " << dcp.w2
-                        << ",\tJacobian= " << Jacobian
-                        << ",\tX= " << X
-                        << ",\tG= " << G
-                        << ",\tOmegas= " << Omegas << std::endl;
-                        
-                errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
-                        << "mu_e0_max= " << mu_e0_max << ",\t"
-                        << "mu_e0= "     << cst.mu_e0 << std::endl;
-                errormess << "  mu_01_min= " << mu_01_min << std::endl; 
-                
-                printerror(errormess.str());
-                        
-                exit(1);
-            }
+//             if(intcs < 0.)
+//             {
+//                 std::stringstream errormess;
+//                 
+//                 errormess << "intcs is negative\n";
+//                 
+//                 errormess << std::setprecision(15) << "w2= " << dcp.w2
+//                         << ",\tJacobian= " << Jacobian
+//                         << ",\tX= " << X
+//                         << ",\tG= " << G
+//                         << ",\tOmegas= " << Omegas << std::endl;
+//                         
+//                 errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+//                         << "mu_e0_max= " << mu_e0_max << ",\t"
+//                         << "mu_e0= "     << cst.mu_e0 << std::endl;
+//                 errormess << "  mu_01_min= " << mu_01_min << std::endl; 
+//                 
+//                 printerror(errormess.str());
+//                         
+//                 exit(1);
+//             }
 
             integrand -= intcs;
         }
@@ -1832,25 +1832,58 @@ bool DCintegrand::set_Xcs()
 //     << " " << log(dcp.Om0*1.e-13)
 //     << " | ";
     
-    Xcs *= 2.*log(2.*dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y));
+    if(dcp.remove_radiative_corrections)
+    {
+        Xcs *= 2.*log(dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y));
+    }
+    else if(dcp.add_radiative_corrections)
+    {
+        double Il_inf= 2.*log(dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y));
+        double Il_fin= -4.*y/tanh(2.*y)*(2.*h_RadCorr(y)-h_RadCorr(2.*y));
+        
+        //**********
+        
+        double k = -2.*kappa;
+        double t = 2.*kappap;
+        
+        double line1 = -4.*(1.-1./k-1./t)*y*tanh(y)
+                           +2.*(4.+(t+2)/k+(k+2)/t)*y*h_RadCorr(y)/tanh(y)
+                           +(3*(k/t+t/k)-8./k/t+4.)*y*y;
+                           
+        double line23 = line23_RadCorr(k,t,y) + line23_RadCorr(t,k,y);
+        
+        double line4 = line4_RadCorr(k,t) + line4_RadCorr(t,k);
+        
+        double line5 = line5_RadCorr(k,t) + line5_RadCorr(t,k);
+        
+        //**********
+        
+        Xcs *= Il_fin + Il_inf;
+        Xcs += line1 + line23 + line4 + line5;
+    }
+    else
+    {
+        printerror("the code is not supposed to reach this");
+        exit(1);
+    }
 /*    
     mess   << Xcs << "\n";
     std::cout << mess.str();*/
     
 //     std::cout << 2*log(2.*dcp.wmin)*(1.-2.*y/tanh(2.*y)) << std::endl;
-    if(Xcs<0.)
-    {
-        std::stringstream mess;
-        
-        mess << "Xcs <0."
-        << "\n" << y << ", " << 1.-2.*y/tanh(2.*y) << ", " << 2.*log(dcp.Om0*dcp.wmin)
-        << "\n" << kappa << ", " << kappap
-        << "\n" << sqrt((kappa-kappap)/2.)
-        << "\n" << dcp.w2 << " " << (1.-dcp.beta)/(1+dcp.beta + 2.*dcp.Om0);
-        
-        printerror(mess.str());
-        return true;
-    }
+//     if(Xcs<0.)
+//     {
+//         std::stringstream mess;
+//         
+//         mess << "Xcs <0."
+//         << "\n" << y << ", " << 1.-2.*y/tanh(2.*y) << ", " << 2.*log(dcp.Om0*dcp.wmin)
+//         << "\n" << kappa << ", " << kappap
+//         << "\n" << sqrt((kappa-kappap)/2.)
+//         << "\n" << dcp.w2 << " " << (1.-dcp.beta)/(1+dcp.beta + 2.*dcp.Om0);
+//         
+//         printerror(mess.str());
+//         return true;
+//     }
     
     return false;
 }
@@ -3601,7 +3634,64 @@ double Gsoft_ur(const double w1, void* userdata)
     
     return 3./32./Power(g,6)/Power(o0,3)/d/d*brace;//notice I multiplied for dOm1/dw1
 }
+//----------------------------------------------------------------------------------------
 
+double DCintegrand::h_RadCorr(double y)
+{
+    double f;
+    if(splineval(dcp.DiLogSPL, exp(-2.*y), f))
+    {
+        printerror("h_RadCorr went wrong");
+        exit(1);
+    }
+    return log(2.*sinh(y)) - 0.5*y 
+           + (M_PI*M_PI/6. - f)/2./y;
+}
+//----------------------------------------------------------------------------------------
 
+double DCintegrand::line23_RadCorr(double k, double t, double y)
+{
+    double round = 4.*k + 3.*t + 2.
+                   + (t*t + 2.*t - 24.)/k + 2.*(k*k-12)/t
+                   + 16/k/t - 8.*(t-2)/k/k;
+                   
+    double square = round * y / sinh(2.*y) // remember that csch = 1/sinh
+                    + 1. + 3./t - 7./k/t + (3.*t + 16.)/2./k + (3.*t-16.)/2./k/k
+                    + (2.*k - t*t -k*k*t)/(2.*k*k*t*(k-1.))
+                    - (2.*k*k + t)/(k-1.)/(k-1.)/2./t;
+                    
+    return square * log(fabs(k));
+}
+//----------------------------------------------------------------------------------------
 
+double DCintegrand::line4_RadCorr(double k, double t)
+{
+     return (t+2.)/2./t/(k-1.) - 2.*(t-4.)/k/k - (3.*t+22.)/2./k + 8./k/t;
+    
+//     return (-2*(-4 + t))/Power(k,2) + (2 + k)/(2.*k*(-1 + t)) - (2*(-4 + k))/Power(t,2) + 
+//    16/(k*t) - (22 + 3*k)/(2.*t) + (2 + t)/(2.*(-1 + k)*t) - (22 + 3*t)/(2.*k);
+}
+//----------------------------------------------------------------------------------------
 
+double DCintegrand::line5_RadCorr(double k, double t)
+{
+    double round  = (k*k + k -3)/t + 2/k + t/k/k + k + t/2. - 1.;
+    
+    return round * G0_RadCorr(k);
+}
+//----------------------------------------------------------------------------------------
+
+double DCintegrand::G0_RadCorr(double z)
+{
+    double f;
+    if(splineval(dcp.DiLogSPL, (1.-z), f))
+    {
+        std::stringstream mess;
+        mess << "interpolation in G0 went wrong\nz = " << z;
+        printerror(mess.str());
+        exit(1);
+    }
+    
+    return -2./z*(f - M_PI*M_PI/6.);
+}
+//----------------------------------------------------------------------------------------

@@ -10,6 +10,8 @@
 
 #include "setupfunctions.h"
 
+extern bool is_singlew2, is_log_w, do_zoom;
+
 //---------------------------------------------------------------------------------------
 
 bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern)
@@ -127,9 +129,14 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         of_sstr << "_Doppler";
     }
     
-    if(dcpar.has_radiative_corrections)
+    if(dcpar.remove_radiative_corrections)
     {
-        of_sstr << "_RadCorr";
+        of_sstr << "_RemRadCorr";
+    }
+    
+    if(dcpar.add_radiative_corrections)
+    {
+        of_sstr << "_AddRadCorr";
     }
     
     if(dcpar.is_w1_soft_removed)
@@ -142,6 +149,19 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         of_sstr << "_H" << dcpar.Yn000 << "0" << dcpar.Y00n0 << "0";
     }
     
+    if(is_log_w)
+    {
+        of_sstr << "_Log";
+    }
+    if(is_singlew2)
+    {
+        of_sstr << "_SingleW2";
+    }
+    if(do_zoom)
+    {
+        of_sstr << "_Zoom";
+    }
+    
     of_sstr << ".dat";
 
 //If a file with the same name already exists the program stops
@@ -151,6 +171,35 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     {
         printerror("an output file with the same name already exist (you are welcome ;))");
         return true;
+    }
+    
+//If we add the radiative corrections we load the Dilogarithm from file and interpolate it
+    if(dcpar.add_radiative_corrections)
+    {
+        std::ifstream if_dilog;
+        
+        if_dilog.open("Data/DiLog.dat");
+        if (!if_dilog.is_open())
+        {
+            printerror("unable to open Data/DiLog.dat");
+            return true;
+        }
+        
+        std::vector <double> vx, vy;
+        
+        while(true)
+        {
+            double x, y;
+            if_dilog >> x;
+            if(if_dilog.eof()) break;
+            if_dilog >> y;
+
+            vx.push_back(x);
+            vy.push_back(y);        
+        }
+        if_dilog.close();
+        
+        dcpar.DiLogSPL = spline(vx, vy);
     }
 
 //Open the ofile
@@ -277,7 +326,7 @@ void printthickline()
 {
     std::cout << "\n======================================================================\n";
 }
-//---------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 
 std::string remove_extension(const std::string& filename) {
     size_t lastdot = filename.find_last_of(".txt")-3;
@@ -294,7 +343,89 @@ std::string remove_extension(const std::string& filename) {
 //to complain about the bad formatting that was generated.
 }
 
+//----------------------------------------------------------------------------------------
+// SPLINE INTERPOLATION ROUTINE
+// Credits to helium.
+// http://stackoverflow.com/questions/1204553/are-there-any-good-libraries-for-solving-cubic-splines-in-c
+//----------------------------------------------------------------------------------------
 
+std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y)
+{
+    int n = y.size()-1;
+    std::vector<double> a;
+    a.insert(a.begin(), y.begin(), y.end());
+    std::vector<double> b(n);
+    std::vector<double> d(n);
+    std::vector<double> h;
+
+    for(int i = 0; i < n; ++i)
+        h.push_back(x[i+1]-x[i]);
+
+    std::vector<double> alpha;
+    for(int i = 0; i < n; ++i)
+        alpha.push_back( 3*(a[i+1]-a[i])/h[i] - 3*(a[i]-a[i-1])/h[i-1]  );
+
+    std::vector<double> c(n+1);
+    std::vector<double> l(n+1);
+    std::vector<double> mu(n+1);
+    std::vector<double> z(n+1);
+    l[0] = 1;
+    mu[0] = 0;
+    z[0] = 0;
+
+    for(int i = 1; i < n; ++i)
+    {
+        l[i] = 2 *(x[i+1]-x[i-1])-h[i-1]*mu[i-1];
+        mu[i] = h[i]/l[i];
+        z[i] = (alpha[i]-h[i-1]*z[i-1])/l[i];
+    }
+
+    l[n] = 1;
+    z[n] = 0;
+    c[n] = 0;
+
+    for(int j = n-1; j >= 0; --j)
+    {
+        c[j] = z [j] - mu[j] * c[j+1];
+        b[j] = (a[j+1]-a[j])/h[j]-h[j]*(c[j+1]+2*c[j])/3;
+        d[j] = (c[j+1]-c[j])/3/h[j];
+    }
+
+    std::vector<SplineSet> output_set(n);
+    for(int i = 0; i < n; ++i)
+    {
+        output_set[i].a = a[i];
+        output_set[i].b = b[i];
+        output_set[i].c = c[i];
+        output_set[i].d = d[i];
+        output_set[i].x = x[i];
+    }
+    return output_set;
+}
+
+//----------------------------------------------------------------------------------------
+// Spline evaluation routine
+//----------------------------------------------------------------------------------------
+bool splineval(std::vector <SplineSet> coeff, double x, double &y){
+    if(x> coeff[coeff.size()-1].x){
+        std::cerr << "ERROR: Spline interpolation failed. Requested value is bigger than upper boundary.\n";
+        std::cerr << " --->  Requested value= " << x << ", upper boundary= " << coeff[coeff.size()-1].x << std::endl;
+        return true;
+    }
+    int i = coeff.size()-1;
+    while(x<coeff[i].x && i>=0) i--;
+    if(i<0){
+        std::cerr << "ERROR: Spline interpolation failed. Requested value is smaller than lower boundary.\n";
+        std::cerr << " --->  Requested value= " << x << ", lower boundary= " << coeff[0].x << std::endl;
+        return true;
+    }
+    if(x==coeff[i].x){return coeff[i].a;}
+    else{
+        double dd = x-coeff[i].x;
+        y = coeff[i].a + coeff[i].b *dd + coeff[i].c *dd*dd + coeff[i].d *dd*dd*dd;
+    }
+    return false;
+}
 
 
 

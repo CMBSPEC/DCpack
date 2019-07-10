@@ -115,6 +115,13 @@ class DCintegrand
     
     bool theta_H = false;
     bool theta_H_cs = true;
+    
+    double h_RadCorr(double y);
+    double line23_RadCorr(double k, double t, double y);
+    double line4_RadCorr(double k, double t);
+    double line5_RadCorr(double k, double t);
+    double G0_RadCorr(double z);
+
 };
 
 bool DCintegrator(DCparams, double *, double *, double *, int *);

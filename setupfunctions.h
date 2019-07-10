@@ -4,6 +4,14 @@
 extern int dbg;
 extern int vrb;
 
+struct SplineSet{
+    double a;
+    double b;
+    double c;
+    double d;
+    double x;
+};
+
 struct DCparams
 {
     double eps  = 1.005037815259212;
@@ -27,8 +35,11 @@ struct DCparams
     bool is_conditionalKernel_mu02 = false;
     bool is_conditionalKernel_mue0 = false;
     bool is_doppler_regime = false;
-    bool has_radiative_corrections = false;
+    bool remove_radiative_corrections = false;
+    bool add_radiative_corrections = false;
     bool is_w1_soft_removed = false;
+    
+    std::vector<SplineSet> DiLogSPL;
 };
 
 class runparams
@@ -65,6 +76,10 @@ void printfineline();
 void printthickline();
 
 std::string remove_extension(const std::string& filename);
+
+std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y);
+
+bool splineval(std::vector <SplineSet> coeff, double x, double &y);
 
 
 #endif
