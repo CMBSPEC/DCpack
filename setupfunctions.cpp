@@ -408,15 +408,21 @@ std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y)
 //----------------------------------------------------------------------------------------
 bool splineval(std::vector <SplineSet> coeff, double x, double &y){
     if(x> coeff[coeff.size()-1].x){
-        std::cerr << "ERROR: Spline interpolation failed. Requested value is bigger than upper boundary.\n";
-        std::cerr << " --->  Requested value= " << x << ", upper boundary= " << coeff[coeff.size()-1].x << std::endl;
+        std::stringstream mess;
+        
+        mess << "ERROR: Spline interpolation failed. Requested value is bigger than upper boundary.\n";
+        mess << " --->  Requested value= " << x << ", upper boundary= " << coeff[coeff.size()-1].x << std::endl;
+        std::cerr << mess.str();
         return true;
     }
     int i = coeff.size()-1;
     while(x<coeff[i].x && i>=0) i--;
     if(i<0){
-        std::cerr << "ERROR: Spline interpolation failed. Requested value is smaller than lower boundary.\n";
-        std::cerr << " --->  Requested value= " << x << ", lower boundary= " << coeff[0].x << std::endl;
+        std::stringstream mess;
+        
+        mess << "ERROR: Spline interpolation failed. Requested value is smaller than lower boundary.\n";
+        mess << " --->  Requested value= " << x << ", lower boundary= " << coeff[0].x << std::endl;
+        std::cerr << mess.str();
         return true;
     }
     if(x==coeff[i].x){return coeff[i].a;}
