@@ -23,6 +23,7 @@ int vrb = 1;
 bool is_singlew2 = false;
 bool is_log_w = false;
 bool do_zoom = false;
+bool do_zoom_l = false;
 
 int main(int argc, char *argv[])
 {
@@ -41,7 +42,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDZy:Y:m:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDZzy:Y:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -74,6 +75,10 @@ int main(int argc, char *argv[])
                 
             case 'Z':
                 do_zoom = true;
+                break;
+                
+            case 'z':
+                do_zoom_l = true;
                 break;
                 
             case 'b':
@@ -149,6 +154,7 @@ int main(int argc, char *argv[])
                           << "  -R \t\tAdd full radiative corrections\n"
                           << "  -s \t\tRemove soft w1 divergence\n"
                           << "  -Z \t\tZooms around Om_min\n"
+                          << "  -z \t\tZoom restricted to the left of Om_min\n"
                           << "  -m <int>  \tCalculate n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculate n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculate n-th mu02 moment (not normalized)\n"
@@ -298,18 +304,31 @@ int main(int argc, char *argv[])
 //                         w_max_constellations - std::max(w2_min, 0.0001);
                         w_max_energy         - 0.0001 :
                         w_max_constellations - 0.0001;
-                   
+
         if(do_zoom)
         {
             double temp_min = (1.-rp.dcpar.beta)
                                        /(1.+rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
                                        
-            w2_min = std::max(w2_min, 0.95*temp_min);
+//             w2_min = std::max(w2_min, 0.95*temp_min);
+//             
+//             w2_max = w_max_constellations > 1.0005*temp_min? 1.0005*temp_min : 2.*w_max_constellations-temp_min;
+//             w2_min = w_max_constellations > 1.0005*temp_min? 0.9995*temp_min : 2.*temp_min - w_max_constellations;
             
-            w2_max = w_max_constellations > 1.0005*temp_min? 1.0005*temp_min : 2.*w_max_constellations-temp_min;
-            w2_min = w_max_constellations > 1.0005*temp_min? 0.9995*temp_min : 2.*temp_min - w_max_constellations;
-            
+            w2_min = std::max(w2_min, 0.995*temp_min);
+            w2_max = 1.0005*temp_min;
+
             rp.num_points = 200;
+            rp.iterations = 1;
+        }
+        else if(do_zoom_l)
+        {
+            w2_max = (1.-rp.dcpar.beta)
+                                       /(1.+rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+
+            w2_min = std::max(w2_min, 0.995*w2_max);
+
+            rp.num_points = 100;
             rp.iterations = 1;
         }
                         
@@ -331,12 +350,22 @@ int main(int argc, char *argv[])
                 new_w2_batch.push_back(w2);
             }
         }
+        else if(do_zoom || do_zoom_l)
+        {
+            double fine = (w2_max-w2_min);
+            double spacing = pow(fine, 1./(double(rp.num_points) - 1.));
+            for(int i=0; i< 2.*rp.num_points; i++)
+            {
+                double w2 = w2_max - fine * pow(spacing,i);
+                new_w2_batch.push_back(w2);
+            }
+        }   
         else
         {
-            double spacing = pow(w2_max/w2_min, 1./(double(rp.num_points) - 1.));
+            double spacing = pow(w2_min/w2_max, 1./(double(rp.num_points) - 1.));
             for(int i=0; i< rp.num_points; i++)
             {
-                double w2 = w2_min * pow(spacing,i);
+                double w2 = w2_max * pow(spacing,i);
                 new_w2_batch.push_back(w2);
             }
         }

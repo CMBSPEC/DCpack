@@ -10,7 +10,7 @@
 
 #include "setupfunctions.h"
 
-extern bool is_singlew2, is_log_w, do_zoom;
+extern bool is_singlew2, is_log_w, do_zoom, do_zoom_l;
 
 //---------------------------------------------------------------------------------------
 
@@ -160,6 +160,10 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     if(do_zoom)
     {
         of_sstr << "_Zoom";
+    }
+    else if(do_zoom_l)
+    {
+        of_sstr << "_ZoomLeft";
     }
     
     of_sstr << ".dat";

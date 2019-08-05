@@ -3684,12 +3684,23 @@ double DCintegrand::line5_RadCorr(double k, double t)
 double DCintegrand::G0_RadCorr(double z)
 {
     double f;
-    if(splineval(dcp.DiLogSPL, (1.-z), f))
+    if(z<-1000.)
     {
-        std::stringstream mess;
-        mess << "interpolation in G0 went wrong\nz = " << z;
-        printerror(mess.str());
-        exit(1);
+        f = -M_PI*M_PI/6. -0.5*Power(log(-z), 2)-1./z;
+    }
+    else if (z>1000.)
+    {
+        f = M_PI*M_PI/3. -0.5*Power(log(z), 2)-1./z;
+    }
+    else
+    {
+        if(splineval(dcp.DiLogSPL, (1.-z), f))
+        {
+            std::stringstream mess;
+            mess << "interpolation in G0 went wrong\nz = " << z;
+            printerror(mess.str());
+            exit(1);
+        }
     }
     
     return -2./z*(f - M_PI*M_PI/6.);
