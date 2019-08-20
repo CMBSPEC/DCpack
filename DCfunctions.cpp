@@ -21,7 +21,7 @@ using boost::math::spherical_harmonic_r;
 #define DC_FUN_NUMCORES 4
 #define DC_FUN_POINTS_PER_CORE 200000
 
-extern const double DC_FUN_EPSREL = 1.e-4;
+extern const double DC_FUN_EPSREL = 3.e-4;
 extern const double DC_FUN_EPSABS = 1.e-15;
 
 //#define W1_TOL 1.e-5
@@ -31,7 +31,7 @@ extern const double DC_FUN_EPSABS = 1.e-15;
 #define DC_FUN_WMINSLACK 0.1
 
 extern const double DC_FUN_W2SOFT = 1.e-4; //fine tuned value, should be fine in most cases
-extern const double DC_FUN_eHARD = 1.e2; //[TODO] fine tune this value
+extern const double DC_FUN_eHARD = 1.e6; //[TODO] fine tune this value
 
 #if REALSIZE == 16
 #include "cubaq.h"
@@ -3620,7 +3620,7 @@ double Gsoft_ur(const double w1, void* userdata)
     double o0 = dcp->Om0;
     
     double d = 1.-w1*o0/g;
-    double z = sqrt(1.-1./(w1*o0*o0));
+    double z = sqrt(1.+1./(w1*o0*o0));
     double X = 1. + 2.*o0*o0*w1*(1.+z);
     
     double t1 = o0*(w1-4.*g*g*d)*(w1+3.*g*g*(1.+d*d));
