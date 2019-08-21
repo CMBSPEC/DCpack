@@ -8,6 +8,8 @@
 #include <string.h>
 #include <iomanip>
 #include <tuple>
+#include <boost/math/special_functions/bessel.hpp>
+using boost::math::cyl_bessel_k;
 //#include <boost/math/tools/roots.hpp>
 
 #include "GenericFunctions.h"
@@ -22,7 +24,24 @@ double Power(double base, double exp)
 }
 
 //----------------------------------------------------------------------------------------
+long double Power(long double base, long double exp)
+{
+    return pow(base, exp);    
+}
+
+//----------------------------------------------------------------------------------------
 double Power(double base, int exp)
+{
+    if(exp==0) return 1.;
+    else if(exp==1) return base;
+    else if(exp==2) return base*base;
+    else if(exp==3) return base*base*base;
+    else if(exp==4) return base*base*base*base;
+    else return pow(base, exp);    
+}
+
+//----------------------------------------------------------------------------------------
+long double Power(long double base, int exp)
 {
     if(exp==0) return 1.;
     else if(exp==1) return base;
@@ -422,5 +441,22 @@ double fabsA_times_signB(double A, double B)
 {
     return B >= 0.? std::fabs(A) : -std::fabs(A);
 }
+
+//========================================================================================
+// PARTICLE DISTRIBUTION FUNCTIONS
+//========================================================================================
+double Planckian(double x_gamma)
+{
+    return 1./(exp(x_gamma)-1.);
+}
+
+//----------------------------------------------------------------------------------------
+double MaxwellJuttner(double p_e, double theta_e)
+{
+    double norm = 4.*M_PI*theta_e*cyl_bessel_k(2, 1./theta_e);
+    return exp(-sqrt(1.+p_e*p_e)/theta_e) /norm;
+}
+
+//----------------------------------------------------------------------------------------
 
 

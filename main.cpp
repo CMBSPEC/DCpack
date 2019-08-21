@@ -11,9 +11,40 @@
 #include "setupfunctions.h"
 #include "DCfunctions.h"
 #include "adaptivesampling.h"
+#include "Patterson.h"
+
+extern const double DC_FUN_W2SOFT, DC_FUN_eHARD;
+extern const double DC_FUN_EPSREL, DC_FUN_EPSABS;
 
 int dbg = 0;
 int vrb = 1;
+
+//flags specify mode in which the program has to run
+bool is_singlew2 = false;
+bool is_log_w = false;
+bool do_zoom = false;
+bool do_zoom_l = false;
+
+int n_moment_energy = 0;
+int n_moment_mu01 = 0;
+int n_moment_mu02 = 0;
+
+int Y00n0 = 0;
+int Yn000 = 0;
+
+bool is_suave = false;
+bool is_vegas = false;
+bool is_bruteforce = false;
+bool is_patterson = false;
+bool is_conditionalKernel_mu02 = false;
+bool is_conditionalKernel_mue0 = false;
+bool is_doppler_regime = false;
+bool remove_radiative_corrections = false;
+bool add_radiative_corrections = false;
+bool is_w1_soft_removed = false;
+    
+std::vector<SplineSet> DiLogSPL;
+
 
 int main(int argc, char *argv[])
 {
@@ -30,13 +61,9 @@ int main(int argc, char *argv[])
     
     runparams rp;
     
-//flags specify mode in which the program has to run
-    bool is_singlew2 = false;
-    bool is_log_w = false;
-    
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:splkbm:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDZzy:Y:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -59,32 +86,72 @@ int main(int argc, char *argv[])
                 is_log_w = true;
                 break;
                 
-            case 's':
-                rp.dcpar.is_suave = true;
+            case 'S':
+                is_suave = true;
+                break;
+                
+            case 'V':
+                is_vegas = true;
+                break;
+                
+            case 'Z':
+                do_zoom = true;
+                break;
+                
+            case 'z':
+                do_zoom_l = true;
                 break;
                 
             case 'b':
-                rp.dcpar.is_bruteforce = true;
+                is_bruteforce = true;
                 break;
                 
             case 'p':
-                rp.dcpar.is_patterson = true;
+                is_patterson = true;
                 break;
                 
             case 'k':
-                rp.dcpar.is_conditionalKernel = true;
+                is_conditionalKernel_mu02 = true;
+                break;
+                
+            case 'K':
+                is_conditionalKernel_mue0 = true;
+                break;
+                
+            case 'r':
+                remove_radiative_corrections = true;
+                break;
+                
+            case 'R':
+                add_radiative_corrections = true;
+                break;
+                
+            case 's':
+                is_w1_soft_removed = true;
+                break;
+                
+            case 'D':
+                is_doppler_regime = true;
                 break;
                 
             case 'm':
-                rp.dcpar.n_moment_energy = atoi(optarg);
+                n_moment_energy = atoi(optarg);
+                break;
+                
+            case 'Y':
+                Y00n0 = atoi(optarg);
+                break;
+                
+            case 'y':
+                Yn000 = atoi(optarg);
                 break;
                 
             case 'o':
-                rp.dcpar.n_moment_mu01 = atoi(optarg);
+                n_moment_mu01 = atoi(optarg);
                 break;
                 
             case 't':
-                rp.dcpar.n_moment_mu02 = atoi(optarg);
+                n_moment_mu02 = atoi(optarg);
                 break;
             
             case 'e':
@@ -97,19 +164,63 @@ int main(int argc, char *argv[])
                           << "  -f <file> \tParameter file name\n"
                           << "  -w \t\tIntegrates the emissivity for a single w2 value\n"
                           << "  -l \t\tUse logarithmically spaced w2\n"
-                          << "  -s \t\tUse Suave integration routine (default= Cuhre)\n"
+                          << "  -S \t\tUse SUAVE integration routine (default= Cuhre)\n"
+                          << "  -V \t\tUse VEGAS integration routine (default= Cuhre)\n"
                           << "  -b \t\tUse is_bruteforce mu_02 domain (UNRELIABLE RESULTS)\n"
                           << "  -p \t\tUse Patterson integration scheme for innermost integral\n"
-                          << "  -k \t\tUse Conditional Kernel approach\n"
-                          << "  -m <int>  \tCalculates n-th energy moment (not normalized)\n"
-                          << "  -o <int>  \tCalculates n-th mu01 moment (not normalized)\n"
-                          << "  -t <int>  \tCalculates n-th mu02 moment (not normalized)\n"
+                          << "  -k \t\tUse Conditional Kernel mu02 approach\n"
+                          << "  -K \t\tUse Conditional Kernel mue0 approach\n"
+                          << "  -D \t\tUse Doppler regime approximated expression\n"
+                          << "  -r \t\tRemove radiative correction divergence\n"
+                          << "  -R \t\tAdd full radiative corrections\n"
+                          << "  -s \t\tRemove soft w1 divergence\n"
+                          << "  -Z \t\tZooms around Om_min\n"
+                          << "  -z \t\tZoom restricted to the left of Om_min\n"
+                          << "  -m <int>  \tCalculate n-th energy moment (not normalized)\n"
+                          << "  -o <int>  \tCalculate n-th mu01 moment (not normalized)\n"
+                          << "  -t <int>  \tCalculate n-th mu02 moment (not normalized)\n"
+                          << "  -y <int>  \tCalculate Hn000\n"
+                          << "  -Y <int>  \tCalculate H00n0\n"
                           << "  -d <int>  \tDebug level\n"
                           << "  -v <int>  \tVerbosity level\n"
                           << "  -e \t\tExperimental mode automatically overwrite output file\n"
                           << "  -h \t\tShow this help text and exit\n";
                 return 0;
         }
+    }
+    
+    if(is_conditionalKernel_mue0 && is_conditionalKernel_mu02)
+    {
+        printerror("cannot use both mu_e0 and mu_02 conditional kernel at once, choose one");
+        return 1;
+    }
+    
+    if(is_suave && is_vegas)
+    {
+        printerror("cannot use both VEGAS and SUAVE integration strategies at once, choose one");
+        return 1;
+    }
+    
+    if((is_conditionalKernel_mu02||is_conditionalKernel_mue0)
+       && is_doppler_regime)
+    {    
+         printerror("Doppler regime not yet supported with conditional kernel");
+         return 1;
+    }
+    
+    if((is_conditionalKernel_mu02||is_conditionalKernel_mue0)
+       && (remove_radiative_corrections ||
+           add_radiative_corrections || is_w1_soft_removed))
+    {    
+         printerror("Radiative correction cannot be used with conditional kernel");
+         return 1;
+    }
+    
+    if((remove_radiative_corrections ||
+           add_radiative_corrections) && is_w1_soft_removed)
+    {    
+         printerror("Choose only one normalization scheme");
+         return 1;
     }
     
 //Greeting message
@@ -120,12 +231,17 @@ int main(int argc, char *argv[])
         printfineline();
         
         if(is_singlew2) std::cout << "Running in single w2 mode\n";
-        if(rp.dcpar.is_conditionalKernel) std::cout << "Using the standard parametrization\n";
-        else std::cout << "Using the Conditional Kernel parametrization\n";
-        if(rp.dcpar.is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
-        if(!rp.dcpar.is_suave) std::cout << "Using Cuhre";
-        else std::cout << "Using Suave";
-        if(rp.dcpar.is_patterson) std::cout << "+Patterson";
+        
+        if(is_conditionalKernel_mu02) std::cout << "Using the mu02 Conditional Kernel parametrization\n";
+        else if(is_conditionalKernel_mue0) std::cout << "Using the mue0 Conditional Kernel parametrization\n";
+        else std::cout << "Using the standard parametrization\n";
+        
+        if(is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
+        
+        if(is_suave) std::cout << "Using SUAVE";
+        else if(is_vegas) std::cout << "Using VEGAS";
+        else std::cout << "Using Cuhre";
+        if(is_patterson) std::cout << "+Patterson";
         std::cout << " integration scheme\n\n";
     }
     
@@ -189,7 +305,8 @@ int main(int argc, char *argv[])
     {
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
-        double w2_min = rp.dcpar.is_conditionalKernel ?
+        double w2_min = is_conditionalKernel_mu02 || 
+                        is_conditionalKernel_mue0 ?
                         0.4 : rp.shy * rp.dcpar.wmin;
 
 //w2 is not only bounded from below: it must also not exceed w_max.
@@ -206,8 +323,35 @@ int main(int argc, char *argv[])
         double w2_max = (w_crit < 1.) ?
 //                         w_max_energy         - std::max(w2_min, 0.0001) :
 //                         w_max_constellations - std::max(w2_min, 0.0001);
-                        w_max_energy         - rp.shy * rp.dcpar.wmin :
-                        w_max_constellations - rp.shy * rp.dcpar.wmin;
+                        w_max_energy         - 0.0001 :
+                        w_max_constellations - 0.0001;
+
+        if(do_zoom)
+        {
+            double temp_min = (1.-rp.dcpar.beta)
+                                       /(1.+rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+                                       
+//             w2_min = std::max(w2_min, 0.95*temp_min);
+//             
+//             w2_max = w_max_constellations > 1.0005*temp_min? 1.0005*temp_min : 2.*w_max_constellations-temp_min;
+//             w2_min = w_max_constellations > 1.0005*temp_min? 0.9995*temp_min : 2.*temp_min - w_max_constellations;
+            
+            w2_min = std::max(w2_min, 0.995*temp_min);
+            w2_max = 1.0005*temp_min;
+
+            rp.num_points = 200;
+            rp.iterations = 1;
+        }
+        else if(do_zoom_l)
+        {
+            w2_max = (1.-rp.dcpar.beta)
+                                       /(1.+rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+
+            w2_min = std::max(w2_min, 0.995*w2_max);
+
+            rp.num_points = 100;
+            rp.iterations = 1;
+        }
                         
         if(vrb>0)
         {
@@ -227,12 +371,22 @@ int main(int argc, char *argv[])
                 new_w2_batch.push_back(w2);
             }
         }
+        else if(do_zoom || do_zoom_l)
+        {
+            double fine = (w2_max-w2_min);
+            double spacing = pow(fine, 1./(double(rp.num_points) - 1.));
+            for(int i=0; i< 2.*rp.num_points; i++)
+            {
+                double w2 = w2_max - fine * pow(spacing,i);
+                new_w2_batch.push_back(w2);
+            }
+        }   
         else
         {
-            double spacing = pow(w2_max/w2_min, 1./(double(rp.num_points) - 1.));
+            double spacing = pow(w2_min/w2_max, 1./(double(rp.num_points) - 1.));
             for(int i=0; i< rp.num_points; i++)
             {
-                double w2 = w2_min * pow(spacing,i);
+                double w2 = w2_max * pow(spacing,i);
                 new_w2_batch.push_back(w2);
             }
         }
@@ -246,6 +400,8 @@ int main(int argc, char *argv[])
 
 //I loop over the number of iterations
     int iter = 0;
+    int counter = 1;
+    int total_iterations = rp.num_points * pow(5./3., rp.iterations-1);
     while(true)
     {
 //I loop over the new batch of points and perform the integration
@@ -257,12 +413,25 @@ int main(int argc, char *argv[])
             double probability = 0.;
             int fail = 0; 
             
-            if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+            if(rp.dcpar.w2<DC_FUN_W2SOFT && rp.dcpar.eps > DC_FUN_eHARD)
+            {
+                double w1_a= 1.;
+                double w1_b= 4.*rp.dcpar.eps*rp.dcpar.eps/(1+4*rp.dcpar.eps*rp.dcpar.Om0);
+                H_w2 = Integrate_using_Patterson_adaptive(w1_a, w1_b,
+                                                  DC_FUN_EPSREL, DC_FUN_EPSABS,
+                                                  &Gsoft_ur,
+                                                  &rp.dcpar
+                                                 );
+            }
+            else if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
             {
                 std::cerr << "ERROR occurred in DCintegrator\n";
                 do_error_exit = true;
                 goto restore_value;
             }
+            
+            std::cout << "[" << counter << "/" << total_iterations << "(approx)]      \r";
+            counter++;
             
             if(H_w2==0.)
             {

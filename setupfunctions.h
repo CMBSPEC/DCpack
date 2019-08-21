@@ -4,6 +4,14 @@
 extern int dbg;
 extern int vrb;
 
+struct SplineSet{
+    double a;
+    double b;
+    double c;
+    double d;
+    double x;
+};
+
 struct DCparams
 {
     double eps  = 1.005037815259212;
@@ -11,16 +19,7 @@ struct DCparams
     double p_mom;
     double Om0  = 0.3;
     double w2   = 0.8;
-    double wmin = 1.e-2;
-    
-    int n_moment_energy = 0;
-    int n_moment_mu01 = 0;
-    int n_moment_mu02 = 0;
-    
-    bool is_suave = false;
-    bool is_bruteforce = false;
-    bool is_patterson = false;
-    bool is_conditionalKernel = false;
+    double wmin = 1.e-6;
 };
 
 class runparams
@@ -57,6 +56,10 @@ void printfineline();
 void printthickline();
 
 std::string remove_extension(const std::string& filename);
+
+std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y);
+
+bool splineval(std::vector <SplineSet> coeff, double x, double &y);
 
 
 #endif

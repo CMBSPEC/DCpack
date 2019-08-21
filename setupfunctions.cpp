@@ -10,6 +10,18 @@
 
 #include "setupfunctions.h"
 
+extern bool is_singlew2, is_log_w, do_zoom, do_zoom_l;
+
+extern bool is_suave, is_vegas, is_bruteforce, is_patterson;
+extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;
+extern bool is_doppler_regime;
+extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
+
+extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
+
+extern int Y00n0, Yn000;
+extern std::vector<SplineSet> DiLogSPL;
+
 //---------------------------------------------------------------------------------------
 
 bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern)
@@ -40,9 +52,9 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     
     of_sstr << "output/OUTPUT_" << f_name;
     
-    if(dcpar.n_moment_energy>0)
+    if(n_moment_energy>0)
     {
-        switch(dcpar.n_moment_energy){
+        switch(n_moment_energy){
             case 1: 
                 of_sstr << "_1st_moment";
                 break;
@@ -53,14 +65,14 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
                 of_sstr << "_3nd_moment";
                 break;
             default:
-                of_sstr << "_" << dcpar.n_moment_energy << "th_moment";
+                of_sstr << "_" << n_moment_energy << "th_moment";
                 break;
         }
     }
     
-    if(dcpar.n_moment_mu01>0)
+    if(n_moment_mu01>0)
     {
-        switch(dcpar.n_moment_mu01){
+        switch(n_moment_mu01){
             case 1: 
                 of_sstr << "_1st_mu01_moment";
                 break;
@@ -71,14 +83,14 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
                 of_sstr << "_3nd_mu01_moment";
                 break;
             default:
-                of_sstr << "_" << dcpar.n_moment_mu01 << "th_mu01_moment";
+                of_sstr << "_" << n_moment_mu01 << "th_mu01_moment";
                 break;
         }
     }
     
-    if(dcpar.n_moment_mu02>0)
+    if(n_moment_mu02>0)
     {
-        switch(dcpar.n_moment_mu02){
+        switch(n_moment_mu02){
             case 1: 
                 of_sstr << "_1st_mu02_moment";
                 break;
@@ -89,24 +101,79 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
                 of_sstr << "_3nd_mu02_moment";
                 break;
             default:
-                of_sstr << "_" << dcpar.n_moment_mu02 << "th_mu02_moment";
+                of_sstr << "_" << n_moment_mu02 << "th_mu02_moment";
                 break;
         }
     }
     
-    if(dcpar.is_suave)
+    if(is_suave)
     {
         of_sstr << "_SUAVE";
     }
+    if(is_vegas)
+    {
+        of_sstr << "_VEGAS";
+    }
     
-    if(dcpar.is_patterson)
+    if(is_patterson)
     {
         of_sstr << "_Patterson";
     }
     
-    if(dcpar.is_conditionalKernel)
+    if(is_conditionalKernel_mu02)
     {
-        of_sstr << "_CondKern";
+        of_sstr << "_CondKernMU02";
+    }
+    if(is_conditionalKernel_mue0)
+    {
+        of_sstr << "_CondKernMUe0";
+    }
+    
+    if(is_bruteforce)
+    {
+        of_sstr << "_BruteForce";
+    }
+    
+    if(is_doppler_regime)
+    {
+        of_sstr << "_Doppler";
+    }
+    
+    if(remove_radiative_corrections)
+    {
+        of_sstr << "_RemRadCorr";
+    }
+    
+    if(add_radiative_corrections)
+    {
+        of_sstr << "_AddRadCorr";
+    }
+    
+    if(is_w1_soft_removed)
+    {
+        of_sstr << "_RemSoftW1";
+    }
+    
+    if(Y00n0 > 0 || Yn000 > 0)
+    {
+        of_sstr << "_H" << Yn000 << "0" << Y00n0 << "0";
+    }
+    
+    if(is_log_w)
+    {
+        of_sstr << "_Log";
+    }
+    if(is_singlew2)
+    {
+        of_sstr << "_SingleW2";
+    }
+    if(do_zoom)
+    {
+        of_sstr << "_Zoom";
+    }
+    else if(do_zoom_l)
+    {
+        of_sstr << "_ZoomLeft";
     }
     
     of_sstr << ".dat";
@@ -118,6 +185,35 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     {
         printerror("an output file with the same name already exist (you are welcome ;))");
         return true;
+    }
+    
+//If we add the radiative corrections we load the Dilogarithm from file and interpolate it
+    if(add_radiative_corrections)
+    {
+        std::ifstream if_dilog;
+        
+        if_dilog.open("Data/DiLog.dat");
+        if (!if_dilog.is_open())
+        {
+            printerror("unable to open Data/DiLog.dat");
+            return true;
+        }
+        
+        std::vector <double> vx, vy;
+        
+        while(true)
+        {
+            double x, y;
+            if_dilog >> x;
+            if(if_dilog.eof()) break;
+            if_dilog >> y;
+
+            vx.push_back(x);
+            vy.push_back(y);        
+        }
+        if_dilog.close();
+        
+        DiLogSPL = spline(vx, vy);
     }
 
 //Open the ofile
@@ -244,7 +340,7 @@ void printthickline()
 {
     std::cout << "\n======================================================================\n";
 }
-//---------------------------------------------------------------------------------------
+//----------------------------------------------------------------------------------------
 
 std::string remove_extension(const std::string& filename) {
     size_t lastdot = filename.find_last_of(".txt")-3;
@@ -261,7 +357,95 @@ std::string remove_extension(const std::string& filename) {
 //to complain about the bad formatting that was generated.
 }
 
+//----------------------------------------------------------------------------------------
+// SPLINE INTERPOLATION ROUTINE
+// Credits to helium.
+// http://stackoverflow.com/questions/1204553/are-there-any-good-libraries-for-solving-cubic-splines-in-c
+//----------------------------------------------------------------------------------------
 
+std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y)
+{
+    int n = y.size()-1;
+    std::vector<double> a;
+    a.insert(a.begin(), y.begin(), y.end());
+    std::vector<double> b(n);
+    std::vector<double> d(n);
+    std::vector<double> h;
+
+    for(int i = 0; i < n; ++i)
+        h.push_back(x[i+1]-x[i]);
+
+    std::vector<double> alpha;
+    for(int i = 0; i < n; ++i)
+        alpha.push_back( 3*(a[i+1]-a[i])/h[i] - 3*(a[i]-a[i-1])/h[i-1]  );
+
+    std::vector<double> c(n+1);
+    std::vector<double> l(n+1);
+    std::vector<double> mu(n+1);
+    std::vector<double> z(n+1);
+    l[0] = 1;
+    mu[0] = 0;
+    z[0] = 0;
+
+    for(int i = 1; i < n; ++i)
+    {
+        l[i] = 2 *(x[i+1]-x[i-1])-h[i-1]*mu[i-1];
+        mu[i] = h[i]/l[i];
+        z[i] = (alpha[i]-h[i-1]*z[i-1])/l[i];
+    }
+
+    l[n] = 1;
+    z[n] = 0;
+    c[n] = 0;
+
+    for(int j = n-1; j >= 0; --j)
+    {
+        c[j] = z [j] - mu[j] * c[j+1];
+        b[j] = (a[j+1]-a[j])/h[j]-h[j]*(c[j+1]+2*c[j])/3;
+        d[j] = (c[j+1]-c[j])/3/h[j];
+    }
+
+    std::vector<SplineSet> output_set(n);
+    for(int i = 0; i < n; ++i)
+    {
+        output_set[i].a = a[i];
+        output_set[i].b = b[i];
+        output_set[i].c = c[i];
+        output_set[i].d = d[i];
+        output_set[i].x = x[i];
+    }
+    return output_set;
+}
+
+//----------------------------------------------------------------------------------------
+// Spline evaluation routine
+//----------------------------------------------------------------------------------------
+bool splineval(std::vector <SplineSet> coeff, double x, double &y){
+    if(x> coeff[coeff.size()-1].x){
+        std::stringstream mess;
+        
+        mess << "ERROR: Spline interpolation failed. Requested value is bigger than upper boundary.\n";
+        mess << " --->  Requested value= " << x << ", upper boundary= " << coeff[coeff.size()-1].x << std::endl;
+        std::cerr << mess.str();
+        return true;
+    }
+    int i = coeff.size()-1;
+    while(x<coeff[i].x && i>=0) i--;
+    if(i<0){
+        std::stringstream mess;
+        
+        mess << "ERROR: Spline interpolation failed. Requested value is smaller than lower boundary.\n";
+        mess << " --->  Requested value= " << x << ", lower boundary= " << coeff[0].x << std::endl;
+        std::cerr << mess.str();
+        return true;
+    }
+    if(x==coeff[i].x){return coeff[i].a;}
+    else{
+        double dd = x-coeff[i].x;
+        y = coeff[i].a + coeff[i].b *dd + coeff[i].c *dd*dd + coeff[i].d *dd*dd*dd;
+    }
+    return false;
+}
 
 
 
