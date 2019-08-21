@@ -25,6 +25,27 @@ bool is_log_w = false;
 bool do_zoom = false;
 bool do_zoom_l = false;
 
+int n_moment_energy = 0;
+int n_moment_mu01 = 0;
+int n_moment_mu02 = 0;
+
+int Y00n0 = 0;
+int Yn000 = 0;
+
+bool is_suave = false;
+bool is_vegas = false;
+bool is_bruteforce = false;
+bool is_patterson = false;
+bool is_conditionalKernel_mu02 = false;
+bool is_conditionalKernel_mue0 = false;
+bool is_doppler_regime = false;
+bool remove_radiative_corrections = false;
+bool add_radiative_corrections = false;
+bool is_w1_soft_removed = false;
+    
+std::vector<SplineSet> DiLogSPL;
+
+
 int main(int argc, char *argv[])
 {
 /*******************************************************************************
@@ -66,11 +87,11 @@ int main(int argc, char *argv[])
                 break;
                 
             case 'S':
-                rp.dcpar.is_suave = true;
+                is_suave = true;
                 break;
                 
             case 'V':
-                rp.dcpar.is_vegas = true;
+                is_vegas = true;
                 break;
                 
             case 'Z':
@@ -82,55 +103,55 @@ int main(int argc, char *argv[])
                 break;
                 
             case 'b':
-                rp.dcpar.is_bruteforce = true;
+                is_bruteforce = true;
                 break;
                 
             case 'p':
-                rp.dcpar.is_patterson = true;
+                is_patterson = true;
                 break;
                 
             case 'k':
-                rp.dcpar.is_conditionalKernel_mu02 = true;
+                is_conditionalKernel_mu02 = true;
                 break;
                 
             case 'K':
-                rp.dcpar.is_conditionalKernel_mue0 = true;
+                is_conditionalKernel_mue0 = true;
                 break;
                 
             case 'r':
-                rp.dcpar.remove_radiative_corrections = true;
+                remove_radiative_corrections = true;
                 break;
                 
             case 'R':
-                rp.dcpar.add_radiative_corrections = true;
+                add_radiative_corrections = true;
                 break;
                 
             case 's':
-                rp.dcpar.is_w1_soft_removed = true;
+                is_w1_soft_removed = true;
                 break;
                 
             case 'D':
-                rp.dcpar.is_doppler_regime = true;
+                is_doppler_regime = true;
                 break;
                 
             case 'm':
-                rp.dcpar.n_moment_energy = atoi(optarg);
+                n_moment_energy = atoi(optarg);
                 break;
                 
             case 'Y':
-                rp.dcpar.Y00n0 = atoi(optarg);
+                Y00n0 = atoi(optarg);
                 break;
                 
             case 'y':
-                rp.dcpar.Yn000 = atoi(optarg);
+                Yn000 = atoi(optarg);
                 break;
                 
             case 'o':
-                rp.dcpar.n_moment_mu01 = atoi(optarg);
+                n_moment_mu01 = atoi(optarg);
                 break;
                 
             case 't':
-                rp.dcpar.n_moment_mu02 = atoi(optarg);
+                n_moment_mu02 = atoi(optarg);
                 break;
             
             case 'e':
@@ -168,35 +189,35 @@ int main(int argc, char *argv[])
         }
     }
     
-    if(rp.dcpar.is_conditionalKernel_mue0 && rp.dcpar.is_conditionalKernel_mu02)
+    if(is_conditionalKernel_mue0 && is_conditionalKernel_mu02)
     {
         printerror("cannot use both mu_e0 and mu_02 conditional kernel at once, choose one");
         return 1;
     }
     
-    if(rp.dcpar.is_suave && rp.dcpar.is_vegas)
+    if(is_suave && is_vegas)
     {
         printerror("cannot use both VEGAS and SUAVE integration strategies at once, choose one");
         return 1;
     }
     
-    if((rp.dcpar.is_conditionalKernel_mu02||rp.dcpar.is_conditionalKernel_mue0)
-       && rp.dcpar.is_doppler_regime)
+    if((is_conditionalKernel_mu02||is_conditionalKernel_mue0)
+       && is_doppler_regime)
     {    
          printerror("Doppler regime not yet supported with conditional kernel");
          return 1;
     }
     
-    if((rp.dcpar.is_conditionalKernel_mu02||rp.dcpar.is_conditionalKernel_mue0)
-       && (rp.dcpar.remove_radiative_corrections ||
-           rp.dcpar.add_radiative_corrections || rp.dcpar.is_w1_soft_removed))
+    if((is_conditionalKernel_mu02||is_conditionalKernel_mue0)
+       && (remove_radiative_corrections ||
+           add_radiative_corrections || is_w1_soft_removed))
     {    
          printerror("Radiative correction cannot be used with conditional kernel");
          return 1;
     }
     
-    if((rp.dcpar.remove_radiative_corrections ||
-           rp.dcpar.add_radiative_corrections) && rp.dcpar.is_w1_soft_removed)
+    if((remove_radiative_corrections ||
+           add_radiative_corrections) && is_w1_soft_removed)
     {    
          printerror("Choose only one normalization scheme");
          return 1;
@@ -211,16 +232,16 @@ int main(int argc, char *argv[])
         
         if(is_singlew2) std::cout << "Running in single w2 mode\n";
         
-        if(rp.dcpar.is_conditionalKernel_mu02) std::cout << "Using the mu02 Conditional Kernel parametrization\n";
-        else if(rp.dcpar.is_conditionalKernel_mue0) std::cout << "Using the mue0 Conditional Kernel parametrization\n";
+        if(is_conditionalKernel_mu02) std::cout << "Using the mu02 Conditional Kernel parametrization\n";
+        else if(is_conditionalKernel_mue0) std::cout << "Using the mue0 Conditional Kernel parametrization\n";
         else std::cout << "Using the standard parametrization\n";
         
-        if(rp.dcpar.is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
+        if(is_bruteforce) std::cout << "The integration boundaries are set via Heaviside Theta\n";
         
-        if(rp.dcpar.is_suave) std::cout << "Using SUAVE";
-        else if(rp.dcpar.is_vegas) std::cout << "Using VEGAS";
+        if(is_suave) std::cout << "Using SUAVE";
+        else if(is_vegas) std::cout << "Using VEGAS";
         else std::cout << "Using Cuhre";
-        if(rp.dcpar.is_patterson) std::cout << "+Patterson";
+        if(is_patterson) std::cout << "+Patterson";
         std::cout << " integration scheme\n\n";
     }
     
@@ -284,8 +305,8 @@ int main(int argc, char *argv[])
     {
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
-        double w2_min = rp.dcpar.is_conditionalKernel_mu02 || 
-                        rp.dcpar.is_conditionalKernel_mue0 ?
+        double w2_min = is_conditionalKernel_mu02 || 
+                        is_conditionalKernel_mue0 ?
                         0.4 : rp.shy * rp.dcpar.wmin;
 
 //w2 is not only bounded from below: it must also not exceed w_max.

@@ -20,26 +20,6 @@ struct DCparams
     double Om0  = 0.3;
     double w2   = 0.8;
     double wmin = 1.e-6;
-    
-    int n_moment_energy = 0;
-    int n_moment_mu01 = 0;
-    int n_moment_mu02 = 0;
-    
-    int Y00n0 = 0;
-    int Yn000 = 0;
-    
-    bool is_suave = false;
-    bool is_vegas = false;
-    bool is_bruteforce = false;
-    bool is_patterson = false;
-    bool is_conditionalKernel_mu02 = false;
-    bool is_conditionalKernel_mue0 = false;
-    bool is_doppler_regime = false;
-    bool remove_radiative_corrections = false;
-    bool add_radiative_corrections = false;
-    bool is_w1_soft_removed = false;
-    
-    std::vector<SplineSet> DiLogSPL;
 };
 
 class runparams

@@ -30,8 +30,20 @@ extern const double DC_FUN_EPSABS = 1.e-15;
 #define DC_FUN_MAXITERATIONS 100
 #define DC_FUN_WMINSLACK 0.1
 
-extern const double DC_FUN_W2SOFT = 1.e-4; //fine tuned value, should be fine in most cases
+extern const double DC_FUN_W2SOFT = 1.e-4;//fine tuned value, should be fine in most cases
 extern const double DC_FUN_eHARD = 1.e6; //[TODO] fine tune this value
+
+extern bool is_suave, is_vegas, is_bruteforce, is_patterson;
+extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;
+extern bool is_doppler_regime;
+extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
+
+extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
+
+extern int Y00n0, Yn000;
+
+extern std::vector<SplineSet> DiLogSPL;
+
 
 #if REALSIZE == 16
 #include "cubaq.h"
@@ -209,16 +221,19 @@ bool DCintegrand::set_constellation(const double xx[])
     
     cst.mu_01 = (mu_01_max - mu_01_min) * xx[1] + mu_01_min;
     
+    cst.sq_1m01 = sqrt(1.-cst.mu_01*cst.mu_01);
+    
 //========================================================================================
 //  parametrization dependent limits
 //========================================================================================
-    if(dcp.is_conditionalKernel_mu02)
+    if(is_conditionalKernel_mu02)
     {
         if(set_cst_mue0_value_and_boundaries(xx[2])) return true;
+        cst.sq_1me0 = sqrt(1.-cst.mu_e0*cst.mu_e0);
         if(set_cst_phie_value_and_boundaries(xx[3])) return true;
         if(set_cst_w1_value_and_boundaries(xx[4])) return true;
     }
-    else if(dcp.is_conditionalKernel_mue0)
+    else if(is_conditionalKernel_mue0)
     {
         phie_min = 0.;
         phie_max = M_PI;
@@ -227,6 +242,7 @@ bool DCintegrand::set_constellation(const double xx[])
         mu_02_min = -1.;
         mu_02_max = 1.;
         cst.mu_02 = (mu_02_max - mu_02_min) * xx[3] + mu_02_min;
+        cst.sq_1m02 = sqrt(1.-cst.mu_02*cst.mu_02);
         
         if(set_cst_w1_value_and_boundaries(xx[4])) return true;
         
@@ -234,8 +250,10 @@ bool DCintegrand::set_constellation(const double xx[])
     else
     {
         if(set_cst_mue0_value_and_boundaries(xx[2])) return true;
+        cst.sq_1me0 = sqrt(1.-cst.mu_e0*cst.mu_e0);
         if(set_cst_phie_value_and_boundaries(xx[3])) return true;
         if(set_cst_mu02_value_and_boundaries(xx[4])) return true;
+        cst.sq_1m02 = sqrt(1.-cst.mu_02*cst.mu_02);
     }
     
     return false;
@@ -285,7 +303,7 @@ bool DCintegrand::set_constellation_w2_soft(const double xx[])
 //----------------------------------------------------------------------------------------
 bool DCintegrand::set_cst_mue0_value_and_boundaries(double xx4)
 {
-    if(dcp.is_bruteforce)
+    if(is_bruteforce)
     {
         is_negw1expected = true;
         
@@ -354,7 +372,7 @@ bool DCintegrand::set_cst_phie_value_and_boundaries(double xx4)
     phie_min = 0.;
     phie_max = M_PI;
     
-    if(dcp.is_bruteforce)
+    if(is_bruteforce)
     {
         is_negw1expected = true;
         
@@ -397,7 +415,7 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
     mu_02_min = -1.;
     mu_02_max = 1.;
 
-    if(dcp.is_bruteforce)
+    if(is_bruteforce)
     {
         is_negw1expected = true;
         cst.mu_02 = (mu_02_max - mu_02_min) * xx4 + mu_02_min;
@@ -411,7 +429,7 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
                     - dcp.beta * cst.mu_e0
                     + dcp.wmin * dcp.beta * (
                         cst.mu_01 * cst.mu_e0 
-                    + sqrt(1. - cst.mu_01*cst.mu_01) * sqrt(1. - cst.mu_e0*cst.mu_e0)
+                    + cst.sq_1m01 * cst.sq_1me0
                       * cos(cst.phi1 - cst.phie)
                     )
                 )
@@ -428,8 +446,8 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
 
     long double c = dcp.w2 *
                     (
-                         dcp.wmin * sqrt(1. - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
-                        -dcp.beta * sqrt(1. - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
+                         dcp.wmin * cst.sq_1m01 * dcp.Om0 * cos(cst.phi1) 
+                        -dcp.beta * cst.sq_1me0 * cos(cst.phie) * dcp.eps
                     );
 
 //if c==0. then a + b mu >= 0 
@@ -856,7 +874,7 @@ bool DCintegrand::set_cst_w1_value_and_boundaries(double xx4)
 {
     w1_min = dcp.wmin;
     
-    if(dcp.is_bruteforce)
+    if(is_bruteforce)
     {
         w1 = (w1_max - w1_min) * xx4 + w1_min;
         return false;
@@ -1311,7 +1329,7 @@ bool DCintegrand::set_integrand_standard_parametrization()
             return true;
         }
     
-        if(dcp.remove_radiative_corrections || dcp.add_radiative_corrections)
+        if(remove_radiative_corrections || add_radiative_corrections)
         {
             if(set_mu02_cs())
             {
@@ -1369,7 +1387,7 @@ bool DCintegrand::set_integrand_standard_parametrization()
             integrand -= intcs;
         }
         
-        if(dcp.is_w1_soft_removed)
+        if(is_w1_soft_removed)
         {
             double intw1soft = 0.;
             
@@ -1428,15 +1446,15 @@ bool DCintegrand::set_integrand_standard_parametrization()
     set_moment();
     integrand = integrand * moment;
     
-    if(dcp.Y00n0>0)
+    if(Y00n0>0)
     {
-        double Y00n0 = spherical_harmonic_r(dcp.Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
+        double Y00n0 = spherical_harmonic_r(Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
         integrand *= Y00n0*2.*sqrt(M_PI);
     }
     
-    if(dcp.Yn000>0)
+    if(Yn000>0)
     {
-        double Yn000 = spherical_harmonic_r(dcp.Yn000, 0, acos(1.L-alpha_02), 0.);
+        double Yn000 = spherical_harmonic_r(Yn000, 0, acos(1.L-alpha_02), 0.);
         integrand *= Yn000*2.*sqrt(M_PI);      
     }
     
@@ -1491,15 +1509,15 @@ bool DCintegrand::set_integrand_w2_soft()
     set_moment();
     integrand *= moment;
     
-    if(dcp.Y00n0>0)
+    if(Y00n0>0)
     {
-        double Y00n0 = spherical_harmonic_r(dcp.Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
+        double Y00n0 = spherical_harmonic_r(Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
         integrand *= Y00n0*2.*sqrt(M_PI);
     }
     
-    if(dcp.Yn000>0)
+    if(Yn000>0)
     {
-        double Yn000 = spherical_harmonic_r(dcp.Yn000, 0, acos(1.L-alpha_02), 0.);
+        double Yn000 = spherical_harmonic_r(Yn000, 0, acos(1.L-alpha_02), 0.);
         integrand *= Yn000*2.*sqrt(M_PI);      
     }
     
@@ -1525,7 +1543,7 @@ bool DCintegrand::set_integrand_conditional_kernel()
         }
     }
     
-    if(dcp.is_conditionalKernel_mu02)
+    if(is_conditionalKernel_mu02)
     {
         if(set_mu02())
         {
@@ -1533,7 +1551,7 @@ bool DCintegrand::set_integrand_conditional_kernel()
             return true;
         }
     }
-    else if(dcp.is_conditionalKernel_mue0)
+    else if(is_conditionalKernel_mue0)
     {
         if(set_mue0())
         {
@@ -1548,12 +1566,12 @@ bool DCintegrand::set_integrand_conditional_kernel()
     
     for(int i=0; i<mu_of_w1.size(); i++)
     {
-        if(dcp.is_conditionalKernel_mu02)
+        if(is_conditionalKernel_mu02)
         {
 //with mu_02 I have all the info to calculate the integrand
             cst.mu_02 = mu_of_w1[i];
         }
-        else if(dcp.is_conditionalKernel_mue0)
+        else if(is_conditionalKernel_mue0)
         {
             cst.mu_e0 = mu_of_w1[i];
         }
@@ -1652,15 +1670,15 @@ bool DCintegrand::set_integrand_conditional_kernel()
 //funny going on with the frequencies.
         temp_integrand *= moment;
         
-        if(dcp.Y00n0>0)
+        if(Y00n0>0)
         {
-            double Y00n0 = spherical_harmonic_r(dcp.Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
+            double Y00n0 = spherical_harmonic_r(Y00n0, 0, acos(1.L-alpha_12), cst.phi1);
             temp_integrand *= Y00n0*2.*sqrt(M_PI);
         }
         
-        if(dcp.Yn000>0)
+        if(Yn000>0)
         {
-            double Yn000 = spherical_harmonic_r(dcp.Yn000, 0, acos(cst.mu_02), 0.);
+            double Yn000 = spherical_harmonic_r(Yn000, 0, acos(cst.mu_02), 0.);
             temp_integrand *= Yn000*2.*sqrt(M_PI);      
         }
         
@@ -1680,7 +1698,7 @@ double DCintegrand::get_integrand()
 //---------------------------------------------------------------------------------------
 bool DCintegrand::ask_is_conditional_kernel()
 {
-    return dcp.is_conditionalKernel_mu02 || dcp.is_conditionalKernel_mue0;
+    return is_conditionalKernel_mu02 || is_conditionalKernel_mue0;
 }
 
 //---------------------------------------------------------------------------------------
@@ -1720,7 +1738,7 @@ bool DCintegrand::set_X()
              )/(A*B) 
         - 2*(a*b + c*(1 - x))*rho;
     
-    if(dcp.is_doppler_regime)
+    if(is_doppler_regime)
     {
         X = (4*(alpha_e0 - w1*alpha_e1 - dcp.w2*alpha_e2)*(Power(alpha_e0,4)*Power(dcp.eps,3)*Power(dcp.Om0,3) + 
        Power(w1,4)*Power(alpha_e1,4)*Power(dcp.eps,3)*Power(dcp.Om0,3) + 
@@ -1832,11 +1850,11 @@ bool DCintegrand::set_Xcs()
 //     << " " << log(dcp.Om0*1.e-13)
 //     << " | ";
     
-    if(dcp.remove_radiative_corrections)
+    if(remove_radiative_corrections)
     {
         Xcs *= 2.*log(dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y));
     }
-    else if(dcp.add_radiative_corrections)
+    else if(add_radiative_corrections)
     {
         double Il_inf= 2.*log(dcp.Om0*dcp.wmin) * (1.-2.*y/tanh(2.*y));
         double Il_fin= -4.*y/tanh(2.*y)*(2.*h_RadCorr(y)-h_RadCorr(2.*y));
@@ -1898,7 +1916,7 @@ bool DCintegrand::set_G_standard_parametrization()
             - alpha_12 * dcp.Om0 * dcp.w2
         ));
         
-    if(dcp.is_doppler_regime)
+    if(is_doppler_regime)
     {
         G = 1./
         (dcp.eps*(
@@ -1959,7 +1977,7 @@ bool DCintegrand::set_Gcs()
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_G_conditional_kernel()
 {
-    double mu_temp = dcp.is_conditionalKernel_mu02 ? cst.mu_02 : cst.mu_e0;
+    double mu_temp = is_conditionalKernel_mu02 ? cst.mu_02 : cst.mu_e0;
     G = 1./
         (dcp.eps*
         std::fabs( A1_mu - A2_mu*mu_temp/(sqrt(1.-Power(mu_temp,2))))
@@ -2008,12 +2026,12 @@ bool DCintegrand::set_Jacobian()
     
     double j4, j5;
     
-    if(dcp.is_conditionalKernel_mu02)
+    if(is_conditionalKernel_mu02)
     {
         j4 = mu_e0_max - mu_e0_min;
         j5 = (w1_max - w1_min)*dcp.Om0;
     }
-    else if(dcp.is_conditionalKernel_mue0)
+    else if(is_conditionalKernel_mue0)
     {
         j4 = mu_02_max - mu_02_min;
         j5 = (w1_max - w1_min)*dcp.Om0;
@@ -2111,16 +2129,16 @@ bool DCintegrand::set_Jacobian_w2_soft()
 void DCintegrand::set_alphas()
 {
     long double mu_e1 =   cst.mu_e0 * cst.mu_01
-                   + cos(cst.phie - cst.phi1) * sqrt(1.L-cst.mu_e0*cst.mu_e0)
-                                              * sqrt(1.L-cst.mu_01*cst.mu_01);
+                   + cos(cst.phie - cst.phi1) * cst.sq_1me0
+                                              * cst.sq_1m01;
                                
     long double mu_e2 =   cst.mu_e0 * cst.mu_02
-                   + cos(cst.phie) * sqrt(1.L-cst.mu_e0*cst.mu_e0)
-                                   * sqrt(1.L-cst.mu_02*cst.mu_02);
+                   + cos(cst.phie) * cst.sq_1me0
+                                   * cst.sq_1m02;
                                
     long double mu_12 =   cst.mu_01 * cst.mu_02
-                   + cos(cst.phi1) * sqrt(1.L-cst.mu_01*cst.mu_01)
-                                   * sqrt(1.L-cst.mu_02*cst.mu_02);
+                   + cos(cst.phi1) * cst.sq_1m01
+                                   * cst.sq_1m02;
                                
     alpha_e0 = 1.L- dcp.beta * cst.mu_e0;
     alpha_e1 = 1.L- dcp.beta * mu_e1;
@@ -2146,7 +2164,7 @@ void DCintegrand::set_alpha_cs()
 {     
     double mu_02 = 1.L-alpha_02_cs;
     double mu_e2 = mu_02*cst.mu_e0 +  sqrt(1.-mu_02*mu_02)
-                                     *sqrt(1.-cst.mu_e0*cst.mu_e0)*cos(cst.phie);
+                                     *cst.sq_1me0*cos(cst.phie);
     
     alpha_e2_cs = 1.L- dcp.beta * mu_e2;
     
@@ -2183,7 +2201,7 @@ bool DCintegrand::set_w1()
             - dcp.w2 * alpha_12 * dcp.Om0
          );
          
-    if(dcp.is_doppler_regime)
+    if(is_doppler_regime)
     {
         w1 = (
                        alpha_e0 * dcp.eps
@@ -2257,7 +2275,7 @@ bool DCintegrand::set_w1()
                      - dcp.beta * cst.mu_e0
                      + dcp.wmin * dcp.beta * (
                          cst.mu_01 * cst.mu_e0 
-                       + sqrt(1 - cst.mu_01*cst.mu_01) * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phi1 - cst.phie)
+                       + cst.sq_1m01 * cst.sq_1me0 * cos(cst.phi1 - cst.phie)
                        )
                    )
                    + dcp.Om0 * (
@@ -2269,8 +2287,8 @@ bool DCintegrand::set_w1()
                      dcp.eps * dcp.beta * cst.mu_e0 
                    + dcp.Om0 * (1. - dcp.wmin * cst.mu_01)
                    );
-            double c = dcp.w2 * (  dcp.wmin * sqrt(1 - cst.mu_01*cst.mu_01) * dcp.Om0 * cos(cst.phi1) 
-                             - dcp.beta * sqrt(1 - cst.mu_e0*cst.mu_e0) * cos(cst.phie) * dcp.eps
+            double c = dcp.w2 * (  dcp.wmin * cst.sq_1m01 * dcp.Om0 * cos(cst.phi1) 
+                             - dcp.beta * cst.sq_1me0 * cos(cst.phie) * dcp.eps
                             );
                       
             errormess << "\neps= " << dcp.eps << "\tbeta= " << dcp.beta  
@@ -2329,14 +2347,14 @@ bool DCintegrand::set_mu02()
          - dcp.w2*dcp.Om0
          - w1*dcp.Om0* (1. - dcp.w2 - cst.mu_01)
          + w1*dcp.beta*dcp.eps*cos(cst.phi1 - cst.phie)
-             *sqrt(1L - (long double)Power(cst.mu_01,2))*sqrt(1L - (long double)Power(cst.mu_e0,2))
+             * cst.sq_1m01*cst.sq_1me0
         );
     
     A1_mu= dcp.w2*dcp.Om0*(dcp.beta*dcp.eps*cst.mu_e0 + dcp.Om0 - w1*cst.mu_01*dcp.Om0);
       
     A2_mu= dcp.w2*dcp.Om0*(
-            - w1*sqrt(1 - Power(cst.mu_01,2))*cos(cst.phi1)*dcp.Om0
-            + dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_e0,2))*cos(cst.phie)
+            - w1* cst.sq_1m01*cos(cst.phi1)*dcp.Om0
+            + dcp.beta*dcp.eps* cst.sq_1me0*cos(cst.phie)
         );
     
     long double Disc = A2_mu*A2_mu*(A1_mu*A1_mu+A2_mu*A2_mu-A0*A0);
@@ -2398,9 +2416,9 @@ bool DCintegrand::set_mu02()
         )
         << " " << dcp.beta
         << " " << dcp.eps
-        << " " << sqrt(1L - (long double)Power(cst.mu_01,2))
-        << " " << sqrt(1L - (long double)Power(cst.mu_e0,2))
-        << " " << dcp.Om0*w1
+        << "\n " << sqrt(1L - (long double)Power(cst.mu_01,2)) << " " << cst.sq_1m01
+        << "\n" << sqrt(1L - (long double)Power(cst.mu_e0,2)) << " " << cst.sq_1me0
+        << "\n " << dcp.Om0*w1
         << " " << cosl((long double)cst.phi1 - (long double)cst.phie)
         << " " << std::endl;
         
@@ -2428,7 +2446,7 @@ bool DCintegrand::set_mu02_cs()
     A1_mu_cs= dcp.w2*dcp.Om0*(dcp.beta*dcp.eps*cst.mu_e0 + dcp.Om0);
       
     A2_mu_cs= dcp.w2*dcp.Om0*(
-               dcp.beta*dcp.eps*sqrt(1 - Power(cst.mu_e0,2))*cos(cst.phie)
+               dcp.beta*dcp.eps*cst.sq_1me0*cos(cst.phie)
         );
     
     if(A2_mu_cs == 0. && A1_mu_cs!=0.)
@@ -2521,13 +2539,13 @@ bool DCintegrand::set_mue0()
     long double A0;
     
     A0= -(dcp.Om0*((-1 + w1 + dcp.w2)*dcp.eps + (w1 + dcp.w2 - w1*cst.mu_01 - dcp.w2*cst.mu_02 + w1*dcp.w2*(-1 + cst.mu_01*cst.mu_02))*dcp.Om0 + 
-       w1*dcp.w2*sqrt(1 - Power(cst.mu_01,2))*sqrt(1 - Power(cst.mu_02,2))*dcp.Om0*cos(cst.phi1)));
+       w1*dcp.w2* cst.sq_1m01*cst.sq_1m02*dcp.Om0*cos(cst.phi1)));
     
     A1_mu= dcp.beta*dcp.eps*(-1 + w1*cst.mu_01 + dcp.w2*cst.mu_02)*dcp.Om0;
     
     A2_mu= dcp.beta*dcp.eps*dcp.Om0*(
-               w1*sqrt(1L - Power((long double)cst.mu_01,2))*cos((long double)cst.phi1 - (long double)cst.phie)
-            + dcp.w2*sqrt(1L - Power((long double)cst.mu_02,2))*cos((long double)cst.phie)
+               w1*cst.sq_1m01*cos((long double)cst.phi1 - (long double)cst.phie)
+            + dcp.w2*cst.sq_1m02*cos((long double)cst.phie)
         );
     
     
@@ -2611,11 +2629,11 @@ bool DCintegrand::set_mue0()
 void DCintegrand::set_moment()
 {
     double transferred_energy = dcp.Om0*(w1 + dcp.w2 - 1.);
-    double m_en = Power(transferred_energy, dcp.n_moment_energy);
+    double m_en = Power(transferred_energy, n_moment_energy);
     
-    double m_mu01 = Power(cst.mu_01, dcp.n_moment_mu01);
+    double m_mu01 = Power(cst.mu_01, n_moment_mu01);
     
-    double m_mu02 = Power(cst.mu_02, dcp.n_moment_mu02);
+    double m_mu02 = Power(cst.mu_02, n_moment_mu02);
     
     moment = m_en * m_mu01 * m_mu02;
      
@@ -2629,11 +2647,11 @@ void DCintegrand::set_auxiliaryvariables()
     long double kappa2 = dcp.w2 * alpha_e2 * (long double)(dcp.eps * dcp.Om0);
     long double kappa3 =        - alpha_e0 * (long double)(dcp.eps * dcp.Om0);
     
-    long double tau1 = dcp.is_doppler_regime ? 0 :
+    long double tau1 = is_doppler_regime ? 0 :
                                        - w1 * alpha_01 * (long double)(dcp.Om0*dcp.Om0);
-    long double tau2 = dcp.is_doppler_regime ? 0 :
+    long double tau2 = is_doppler_regime ? 0 :
                                    - dcp.w2 * alpha_02 * (long double)(dcp.Om0*dcp.Om0);
-    long double tau3 = dcp.is_doppler_regime ? 0 :
+    long double tau3 = is_doppler_regime ? 0 :
                                 w1 * dcp.w2 * alpha_12 * (long double)(dcp.Om0*dcp.Om0);
     
     long double kappabar1 = - kappa1 + tau1 + tau3;
@@ -2697,7 +2715,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         std::cout << "w2 = " << std::fixed << std::setprecision(12) << dcpar.w2 << std::endl;
     }
 
-    if(dcpar.is_suave)
+    if(is_suave)
         {
         int ndim;//number of dimensions of the integral
         if(dcpar.w2 < DC_FUN_W2SOFT)  ndim = 3;
@@ -2742,7 +2760,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
                     (double)integral[0], (double)err[0], (double)prob[0]);
         }
     }
-    if(dcpar.is_vegas)
+    if(is_vegas)
     {
         long long int neval;
         int ndim;//number of dimensions of the integral
@@ -2794,7 +2812,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     {
         int ndim;//number of dimensions of the integral
         if(dcpar.w2 < DC_FUN_W2SOFT) ndim = 3;
-        else if(dcpar.is_patterson) ndim = 4;
+        else if(is_patterson) ndim = 4;
         else ndim = 5;
         
         int ncomp = 1;//number of components of the integrand. 1 since it's a scalar
@@ -2840,269 +2858,152 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
 }
 
 //---------------------------------------------------------------------------------------
-std::pair<double, double> w1_mu02_a(const double mue, const DCparams dcp)
+std::pair<double, double> w1_mu02_a(const double &mue, const DCparams &dcp)
 {
-//Code generated by Mathematica
-    double w1 = dcp.eps - dcp.beta*dcp.eps*mue + dcp.w2*dcp.Om0*(-1 - (dcp.beta*dcp.eps*mue + dcp.Om0)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
-  dcp.w2*dcp.eps*(-1 - (dcp.beta*mue*(dcp.beta*dcp.eps*mue + dcp.Om0))/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 
-   dcp.beta*sqrt(1 - mue*mue )*sqrt(1 - 
-     pow(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )));
+    double PP = dcp.beta*dcp.eps;
     
-    double w1p = dcp.beta*dcp.eps*(-1 - (dcp.w2*dcp.beta*dcp.eps*dcp.Om0*(dcp.beta*dcp.eps + mue*dcp.Om0))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5) + 
-   dcp.w2*(-((mue*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ))))/sqrt(1 - mue*mue )) - 
-    ( dcp.beta*dcp.beta *dcp.eps*dcp.eps*sqrt(1 - mue*mue )*(dcp.beta*dcp.eps*mue + dcp.Om0)*(dcp.beta*dcp.eps + mue*dcp.Om0))/
-     (sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2)) + 
-    (dcp.beta*dcp.eps*mue*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5) - (dcp.beta*dcp.eps*mue)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) - 
-    (dcp.beta*dcp.eps*mue + dcp.Om0)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )));
+    double AA = PP*PP + 2*PP*mue*dcp.Om0 + Power(dcp.Om0,2);
     
-    double w1pp = 0.;
+    double SqAA = sqrt(AA);
+    
+    double BB = PP*mue + dcp.Om0;
+    
+    double CC = BB/SqAA;
+    
+    double Sqe0 = sqrt(1. - mue*mue);
+    
+    double DD = PP*mue;
+    
+    double EE = PP + mue*dcp.Om0;
+    
+    
+    double w1 = -DD + dcp.eps + dcp.w2*
+        (
+            -dcp.eps
+            -CC * PP * mue
+            -PP*PP * (mue*mue-1.)/SqAA
+            -dcp.Om0 * (1.+CC)
+        );
+    
+    double w1p = -PP*
+        (
+            2.*AA*DD*dcp.w2
+            +AA*SqAA*(1.+CC*dcp.w2)
+            +dcp.w2*(BB*EE*PP-BB*DD*dcp.Om0 +EE*PP*dcp.Om0)
+        );
+    w1p = w1p/AA/SqAA;
     
     return std::make_pair(w1, w1p);
-
-//     std::cout << -((dcp.w2*dcp.beta*dcp.eps*(2*Power(dcp.beta,5)*Power(dcp.eps,5)*sqrt(1 - mue*mue ) + 2*pow(dcp.Om0,4)*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
-//      sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 2*Power(dcp.beta,4)*Power(dcp.eps,4)*
-//      (2*mue*sqrt(1 - mue*mue )*dcp.Om0 + sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
-//        sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
-//      Power(dcp.beta,3)*Power(dcp.eps,3)*mue*dcp.Om0*(3*mue*sqrt(1 - mue*mue )*dcp.Om0 + 
-//       4*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
-//      dcp.beta*dcp.eps*Power(dcp.Om0,3)*(sqrt(1 - mue*mue )*dcp.Om0 + 4*mue*sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
-//        sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
-//      dcp.beta*dcp.beta *dcp.eps*dcp.eps* dcp.Om0*dcp.Om0 *(2*mue*sqrt(1 - mue*mue )*dcp.Om0 + 
-//       sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 
-//       3* mue*mue *sqrt(-(( dcp.beta*dcp.beta *dcp.eps*dcp.eps*(-1 + mue*mue ))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))*
-//        sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ))))/(sqrt(1 - mue*mue )*Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2.5)))
-
-
 }
 
 //---------------------------------------------------------------------------------------
-std::pair<double, double> w1_mu02_b(const double mue, const DCparams dcp)
+std::pair<double, double> w1_mu02_b(const double &mue, const DCparams &dcp)
 {
-//Code generated by Mathematica
-    double w1 = dcp.eps - dcp.beta*dcp.eps*mue + dcp.w2*dcp.Om0*(-1 + (dcp.beta*dcp.eps*mue + dcp.Om0)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
-  dcp.w2*dcp.eps*(-1 + (dcp.beta*mue*(dcp.beta*dcp.eps*mue + dcp.Om0))/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 
-   dcp.beta*sqrt(1 - mue*mue )*sqrt(1 - 
-     pow(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )));
+    double PP = dcp.beta*dcp.eps;
     
-    double w1p = -(dcp.beta*dcp.eps) + dcp.w2*dcp.Om0*(-((dcp.beta*dcp.eps*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5)) + (dcp.beta*dcp.eps)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )) + 
-  dcp.w2*dcp.eps*(-(( dcp.beta*dcp.beta *dcp.eps*mue*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5)) + 
-   ( dcp.beta*dcp.beta *dcp.eps*mue)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + (dcp.beta*(dcp.beta*dcp.eps*mue + dcp.Om0))/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) + 
-   (dcp.beta*sqrt(1 - mue*mue )*((2*dcp.beta*dcp.eps*dcp.Om0*pow(dcp.beta*dcp.eps*mue + dcp.Om0,2))/pow( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2) - 
-      (2*dcp.beta*dcp.eps*(dcp.beta*dcp.eps*mue + dcp.Om0))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/(2.*sqrt(1 - pow(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ))) - 
-   (dcp.beta*mue*sqrt(1 - pow(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/sqrt(1 - mue*mue ));
+    double AA = PP*PP + 2*PP*mue*dcp.Om0 + Power(dcp.Om0,2);
     
-    double w1pp = 0.;
+    double SqAA = sqrt(AA);
+    
+    double BB = PP*mue + dcp.Om0;
+    
+    double CC = BB/SqAA;
+    
+    double Sqe0 = sqrt(1. - mue*mue);
+    
+    double DD = PP*mue;
+    
+    double EE = PP + mue*dcp.Om0;
+    
+    
+    double w1 = -DD + dcp.eps + dcp.w2*
+        (
+            -dcp.eps
+            +CC * PP * mue
+            -PP*PP * (mue*mue-1.)/SqAA
+            -dcp.Om0 * (1.-CC)
+        );
+    
+    double w1p = -PP*
+        (
+            -1. 
+            + CC*dcp.w2
+            -dcp.w2*(BB*EE*PP+BB*DD*dcp.Om0-EE*PP*dcp.Om0)/AA/SqAA
+        );
     
     return std::make_pair(w1, w1p);
-
-// dcp.w2*dcp.Om0*((3* dcp.beta*dcp.beta *dcp.eps*dcp.eps* dcp.Om0*dcp.Om0 *(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2.5) - 
-//    (2* dcp.beta*dcp.beta *dcp.eps*dcp.eps*dcp.Om0)/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5)) + 
-//   dcp.w2*dcp.eps*((3*Power(dcp.beta,3)*dcp.eps*dcp.eps*mue* dcp.Om0*dcp.Om0 *(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2.5) - 
-//    (2*Power(dcp.beta,3)*dcp.eps*dcp.eps*mue*dcp.Om0)/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5) - 
-//    (2* dcp.beta*dcp.beta *dcp.eps*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,1.5) + (2* dcp.beta*dcp.beta *dcp.eps)/sqrt( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ) - 
-//    (dcp.beta*sqrt(1 - mue*mue )*Power((2*dcp.beta*dcp.eps*dcp.Om0*Power(dcp.beta*dcp.eps*mue + dcp.Om0,2))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2) - 
-//       (2*dcp.beta*dcp.eps*(dcp.beta*dcp.eps*mue + dcp.Om0))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ),2))/
-//     (4.*Power(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ),1.5)) + 
-//    (dcp.beta*sqrt(1 - mue*mue )*((-8* dcp.beta*dcp.beta *dcp.eps*dcp.eps* dcp.Om0*dcp.Om0 *Power(dcp.beta*dcp.eps*mue + dcp.Om0,2))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,3) + 
-//       (8* dcp.beta*dcp.beta *dcp.eps*dcp.eps*dcp.Om0*(dcp.beta*dcp.eps*mue + dcp.Om0))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2) - 
-//       (2* dcp.beta*dcp.beta *dcp.eps*dcp.eps)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/(2.*sqrt(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))\
-//     - (dcp.beta*mue*((2*dcp.beta*dcp.eps*dcp.Om0*Power(dcp.beta*dcp.eps*mue + dcp.Om0,2))/Power( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ,2) - 
-//       (2*dcp.beta*dcp.eps*(dcp.beta*dcp.eps*mue + dcp.Om0))/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/
-//     (sqrt(1 - mue*mue )*sqrt(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 ))) - 
-//    (dcp.beta* mue*mue *sqrt(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/Power(1 - mue*mue ,1.5) - 
-//    (dcp.beta*sqrt(1 - Power(dcp.beta*dcp.eps*mue + dcp.Om0,2)/( dcp.beta*dcp.beta *dcp.eps*dcp.eps + 2*dcp.beta*dcp.eps*mue*dcp.Om0 + dcp.Om0*dcp.Om0 )))/sqrt(1 - mue*mue ))
 }
 
 //---------------------------------------------------------------------------------------
-double w1_mu02_a(const double phie, const DCparams dcp, const double mue)
+double w1_mu02_a(const double &phie, const DCparams &dcp, const double &mue)
 {
-//Code generated by Mathematica
-    double w1 = (-(dcp.w2*dcp.beta*dcp.eps*mue*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-          Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2))) - 
-     dcp.w2*dcp.Om0*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) + 
-     dcp.eps*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-        Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - dcp.w2*dcp.eps*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - 
-     dcp.beta*dcp.eps*mue*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - 
-     dcp.w2*dcp.Om0*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-        Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) + dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*cos(phie)*
-      sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + 
-            Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-        (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-          Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))/
-   sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-     Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4));
+    double cosp = cos(phie);
+    double o2 = dcp.Om0*dcp.Om0;
+    double b2 = dcp.beta*dcp.beta;
     
-//     double w1p = -((-(dcp.w2*dcp.beta*dcp.eps*mue*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//               Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2))) - 
-//          dcp.w2*dcp.Om0*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//             Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) + 
-//          dcp.eps*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//             Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - dcp.w2*dcp.eps*
-//           sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//             Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - dcp.beta*dcp.eps*mue*
-//           sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//             Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - dcp.w2*dcp.Om0*
-//           sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//             Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) + dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*cos(phie)*
-//           sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + 
-//                 Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-//             (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//               Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//             2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*
-//        (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//     (2.*Power(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//         Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4),1.5)) + (-((dcp.w2*Power(dcp.beta,3)*dcp.eps*mue*(-1 + Power(mue,2))*
-//            (2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie))/
-//          sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//            Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2))) - 
-//       (dcp.w2*Power(dcp.beta,2)*(-1 + Power(mue,2))*dcp.Om0*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie))/
-//        sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//          Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) - 
-//       dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*
-//            (2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-//          (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//          2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))*sin(phie) + 
-//       (dcp.eps*(4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) - (dcp.w2*dcp.eps*
-//          (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) - (dcp.beta*dcp.eps*mue*
-//          (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) - (dcp.w2*dcp.Om0*
-//          (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) + (dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*cos(phie)*
-//          sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + 
-//                Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-//            (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//              Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*(4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 
-//            4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) + (dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*cos(phie)*
-//          sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))*((-2*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie))/
-//             (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//               Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - (2*Power(dcp.beta,2)*(-1 + Power(mue,2))*cos(phie)*
-//               (2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2))*sin(phie))/
-//             (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//               Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - (Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*
-//               (2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2))*
-//               (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))
-//              /Power(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//               2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4),2)))/
-//        (2.*sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + 
-//                Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-//            (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//              Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))))/
-//     sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//       Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))
+    double AA2 = Power(o2 - b2*(mue*mue + o2),2);
+    
+    double BB = o2 + b2*(mue*mue - o2);
+    
+    double CC = b2*(-1 + mue*mue);
+    
+    double DD = Power(dcp.beta,4)*Power(-1 + mue*mue,2)*Power(cosp,4);
+    
+    double EE = sqrt(AA2 - CC*(BB + 2*dcp.beta*sqrt(1 - b2)*mue*dcp.Om0)*cosp*cosp);
+    
+    double FF = dcp.beta*dcp.eps*mue;
+    
+    
+    double w1 = -FF + dcp.eps + dcp.w2*
+        (
+            - dcp.eps - dcp.Om0 
+            + dcp.beta*dcp.eps*sqrt(1 - mue*mue)*cosp *
+                sqrt(
+                    CC*cosp*cosp*(-BB+2*dcp.beta*sqrt(1 - b2)*mue*dcp.Om0 + CC*cosp*cosp)
+                    /(AA2 + DD -2*BB*CC*cosp*cosp)
+                )
+            -EE*(FF+dcp.Om0)/sqrt(AA2 + DD -2*BB*CC*cosp*cosp)
+        );        
 
     return w1;
 }
 
 //---------------------------------------------------------------------------------------
-double w1_mu02_b(double phie, const DCparams dcp, const double mue)
+double w1_mu02_b(const double &phie, const DCparams &dcp, const double &mue)
 {
-//Code generated by Mathematica
-    double w1 = (dcp.w2*dcp.beta*dcp.eps*mue*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) + 
-     dcp.w2*dcp.Om0*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) + 
-     dcp.eps*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-        Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - dcp.w2*dcp.eps*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - 
-     dcp.beta*dcp.eps*mue*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - 
-     dcp.w2*dcp.Om0*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-        Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) + dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*cos(phie)*
-      sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + 
-            Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-        (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-          Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-        2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))/
-   sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-     Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4));
+    double cosp = cos(phie);
+    double o2 = dcp.Om0*dcp.Om0;
+    double b2 = dcp.beta*dcp.beta;
     
-//     double w1p = -((dcp.w2*dcp.beta*dcp.eps*mue*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//             Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) + 
-//          dcp.w2*dcp.Om0*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//             Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) + 
-//          dcp.eps*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//             Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - dcp.w2*dcp.eps*
-//           sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//             Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - dcp.beta*dcp.eps*mue*
-//           sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//             Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - dcp.w2*dcp.Om0*
-//           sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//             Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) + dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*cos(phie)*
-//           sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + 
-//                 Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-//             (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//               Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//             2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*
-//        (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//     (2.*Power(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//         Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4),1.5)) + ((dcp.w2*Power(dcp.beta,3)*dcp.eps*mue*(-1 + Power(mue,2))*
-//          (2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie))/
-//        sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//          Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) + 
-//       (dcp.w2*Power(dcp.beta,2)*(-1 + Power(mue,2))*dcp.Om0*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie))/
-//        sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//          Power(dcp.beta,2)*(-1 + Power(mue,2))*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 + Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2)) - 
-//       dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*
-//            (2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-//          (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//          2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))*sin(phie) + 
-//       (dcp.eps*(4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) - (dcp.w2*dcp.eps*
-//          (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) - (dcp.beta*dcp.eps*mue*
-//          (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) - (dcp.w2*dcp.Om0*
-//          (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) + (dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*cos(phie)*
-//          sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + 
-//                Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-//            (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//              Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))*(4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 
-//            4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))/
-//        (2.*sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))) + (dcp.w2*dcp.beta*dcp.eps*sqrt(1 - Power(mue,2))*cos(phie)*
-//          sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//            Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4))*((-2*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie))/
-//             (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//               Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - (2*Power(dcp.beta,2)*(-1 + Power(mue,2))*cos(phie)*
-//               (2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2))*sin(phie))/
-//             (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//               Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)) - (Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*
-//               (2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2))*
-//               (4*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*cos(phie)*sin(phie) - 4*Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),3)*sin(phie)))
-//              /Power(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 
-//               2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4),2)))/
-//        (2.*sqrt((Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)*(2*dcp.beta*sqrt(1 - Power(dcp.beta,2))*mue*dcp.Om0 - Power(dcp.Om0,2) + Power(dcp.beta,2)*(-Power(mue,2) + Power(dcp.Om0,2)) + 
-//                Power(dcp.beta,2)*(-1 + Power(mue,2))*Power(cos(phie),2)))/
-//            (Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//              Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4)))))/
-//     sqrt(Power(Power(dcp.Om0,2) - Power(dcp.beta,2)*(Power(mue,2) + Power(dcp.Om0,2)),2) - 2*Power(dcp.beta,2)*(-1 + Power(mue,2))*(Power(dcp.Om0,2) + Power(dcp.beta,2)*(Power(mue,2) - Power(dcp.Om0,2)))*Power(cos(phie),2) + 
-//       Power(dcp.beta,4)*Power(-1 + Power(mue,2),2)*Power(cos(phie),4));
+    double AA2 = Power(o2 - b2*(mue*mue + o2),2);
     
+    double BB = o2 + b2*(mue*mue - o2);
+    
+    double CC = b2*(-1 + mue*mue);
+    
+    double DD = Power(dcp.beta,4)*Power(-1 + mue*mue,2)*Power(cosp,4);
+    
+    double EE = sqrt(AA2 - CC*(BB + 2*dcp.beta*sqrt(1 - b2)*mue*dcp.Om0)*cosp*cosp);
+    
+    double FF = dcp.beta*dcp.eps*mue;
+    
+    
+    double w1 = -FF + dcp.eps + dcp.w2*
+        (
+            - dcp.eps - dcp.Om0 
+            + dcp.beta*dcp.eps*sqrt(1 - mue*mue)*cosp *
+                sqrt(
+                    CC*cosp*cosp*(-BB+2*dcp.beta*sqrt(1 - b2)*mue*dcp.Om0 + CC*cosp*cosp)
+                    /(AA2 + DD -2*BB*CC*cosp*cosp)
+                )
+            +EE*(FF+dcp.Om0)/sqrt(AA2 + DD -2*BB*CC*cosp*cosp)
+        );        
+
     return w1;
 }
 
 //---------------------------------------------------------------------------------------
-bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg)
+bool find_mue_limit(const DCparams &dcp, double mue_pos, double &mue_neg)
 {
     //Newton-Rapson + bracketing in disguise
     
@@ -3181,7 +3082,7 @@ bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg)
 }
 
 //----------------------------------------------------------------------------------------
-bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r)
+bool find_mue_braket(const DCparams &dcp, double &mue_l, double &mue_r)
 {  
     std::pair<double, double> w1_a_m, w1_b_m;
 
@@ -3280,7 +3181,7 @@ double w1limits_forwarder_double(double w1var, void* context)
 }
 
 //----------------------------------------------------------------------------------------
-bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, double phie_neg_val)
+bool find_phie_limit(const DCparams &dcp, const double mue, double &phie_neg, double phie_neg_val)
 {
     //Brent algorithm in disguise
     
@@ -3639,7 +3540,7 @@ double Gsoft_ur(const double w1, void* userdata)
 double DCintegrand::h_RadCorr(double y)
 {
     double f;
-    if(splineval(dcp.DiLogSPL, exp(-2.*y), f))
+    if(splineval(DiLogSPL, exp(-2.*y), f))
     {
         printerror("h_RadCorr went wrong");
         exit(1);
@@ -3694,7 +3595,7 @@ double DCintegrand::G0_RadCorr(double z)
     }
     else
     {
-        if(splineval(dcp.DiLogSPL, (1.-z), f))
+        if(splineval(DiLogSPL, (1.-z), f))
         {
             std::stringstream mess;
             mess << "interpolation in G0 went wrong\nz = " << z;

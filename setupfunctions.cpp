@@ -12,6 +12,16 @@
 
 extern bool is_singlew2, is_log_w, do_zoom, do_zoom_l;
 
+extern bool is_suave, is_vegas, is_bruteforce, is_patterson;
+extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;
+extern bool is_doppler_regime;
+extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
+
+extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
+
+extern int Y00n0, Yn000;
+extern std::vector<SplineSet> DiLogSPL;
+
 //---------------------------------------------------------------------------------------
 
 bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern)
@@ -42,9 +52,9 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     
     of_sstr << "output/OUTPUT_" << f_name;
     
-    if(dcpar.n_moment_energy>0)
+    if(n_moment_energy>0)
     {
-        switch(dcpar.n_moment_energy){
+        switch(n_moment_energy){
             case 1: 
                 of_sstr << "_1st_moment";
                 break;
@@ -55,14 +65,14 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
                 of_sstr << "_3nd_moment";
                 break;
             default:
-                of_sstr << "_" << dcpar.n_moment_energy << "th_moment";
+                of_sstr << "_" << n_moment_energy << "th_moment";
                 break;
         }
     }
     
-    if(dcpar.n_moment_mu01>0)
+    if(n_moment_mu01>0)
     {
-        switch(dcpar.n_moment_mu01){
+        switch(n_moment_mu01){
             case 1: 
                 of_sstr << "_1st_mu01_moment";
                 break;
@@ -73,14 +83,14 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
                 of_sstr << "_3nd_mu01_moment";
                 break;
             default:
-                of_sstr << "_" << dcpar.n_moment_mu01 << "th_mu01_moment";
+                of_sstr << "_" << n_moment_mu01 << "th_mu01_moment";
                 break;
         }
     }
     
-    if(dcpar.n_moment_mu02>0)
+    if(n_moment_mu02>0)
     {
-        switch(dcpar.n_moment_mu02){
+        switch(n_moment_mu02){
             case 1: 
                 of_sstr << "_1st_mu02_moment";
                 break;
@@ -91,62 +101,62 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
                 of_sstr << "_3nd_mu02_moment";
                 break;
             default:
-                of_sstr << "_" << dcpar.n_moment_mu02 << "th_mu02_moment";
+                of_sstr << "_" << n_moment_mu02 << "th_mu02_moment";
                 break;
         }
     }
     
-    if(dcpar.is_suave)
+    if(is_suave)
     {
         of_sstr << "_SUAVE";
     }
-    if(dcpar.is_vegas)
+    if(is_vegas)
     {
         of_sstr << "_VEGAS";
     }
     
-    if(dcpar.is_patterson)
+    if(is_patterson)
     {
         of_sstr << "_Patterson";
     }
     
-    if(dcpar.is_conditionalKernel_mu02)
+    if(is_conditionalKernel_mu02)
     {
         of_sstr << "_CondKernMU02";
     }
-    if(dcpar.is_conditionalKernel_mue0)
+    if(is_conditionalKernel_mue0)
     {
         of_sstr << "_CondKernMUe0";
     }
     
-    if(dcpar.is_bruteforce)
+    if(is_bruteforce)
     {
         of_sstr << "_BruteForce";
     }
     
-    if(dcpar.is_doppler_regime)
+    if(is_doppler_regime)
     {
         of_sstr << "_Doppler";
     }
     
-    if(dcpar.remove_radiative_corrections)
+    if(remove_radiative_corrections)
     {
         of_sstr << "_RemRadCorr";
     }
     
-    if(dcpar.add_radiative_corrections)
+    if(add_radiative_corrections)
     {
         of_sstr << "_AddRadCorr";
     }
     
-    if(dcpar.is_w1_soft_removed)
+    if(is_w1_soft_removed)
     {
         of_sstr << "_RemSoftW1";
     }
     
-    if(dcpar.Y00n0 > 0 || dcpar.Yn000 > 0)
+    if(Y00n0 > 0 || Yn000 > 0)
     {
-        of_sstr << "_H" << dcpar.Yn000 << "0" << dcpar.Y00n0 << "0";
+        of_sstr << "_H" << Yn000 << "0" << Y00n0 << "0";
     }
     
     if(is_log_w)
@@ -178,7 +188,7 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     }
     
 //If we add the radiative corrections we load the Dilogarithm from file and interpolate it
-    if(dcpar.add_radiative_corrections)
+    if(add_radiative_corrections)
     {
         std::ifstream if_dilog;
         
@@ -203,7 +213,7 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         }
         if_dilog.close();
         
-        dcpar.DiLogSPL = spline(vx, vy);
+        DiLogSPL = spline(vx, vy);
     }
 
 //Open the ofile

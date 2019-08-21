@@ -17,6 +17,8 @@ struct constellation
 {
     double phie, phi1;
     double mu_e0, mu_01, mu_02;
+    
+    double sq_1me0, sq_1m01, sq_1m02;
 };
 
 class DCintegrand
@@ -131,16 +133,16 @@ double DCint_ExternalInt_forwarder(double mu02, void *context);
 std::pair<double, double> w1limits_forwarder_pair(double w1, void *context);
 double w1limits_forwarder_double(double w1, void *context);
 
-std::pair<double, double> w1_mu02_a(const double mue, const DCparams dcp);
-std::pair<double, double> w1_mu02_b(const double mue, const DCparams dcp);
+std::pair<double, double> w1_mu02_a(const double &mue, const DCparams &dcp);
+std::pair<double, double> w1_mu02_b(const double &mue, const DCparams &dcp);
 
-double w1_mu02_a(const double phie, const DCparams dcp, const double mue);
-double w1_mu02_b(const double phie, const DCparams dcp, const double mue);
+double w1_mu02_a(const double &phie, const DCparams &dcp, const double &mue);
+double w1_mu02_b(const double &phie, const DCparams &dcp, const double &mue);
 
-bool find_mue_limit(const DCparams dcp, double mue_pos, double &mue_neg);
-bool find_mue_braket(const DCparams dcp, double &mue_l, double &mue_r);
+bool find_mue_limit(const DCparams &dcp, double mue_pos, double &mue_neg);
+bool find_mue_braket(const DCparams &dcp, double &mue_l, double &mue_r);
 
-bool find_phie_limit(const DCparams dcp, const double mue, double &phie_neg, double phie_neg_val);
+bool find_phie_limit(const DCparams &dcp, const double mue, double &phie_neg, double phie_neg_val);
 
 double Gsoft_ur(const double w1, void *userdata);
 
