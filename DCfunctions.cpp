@@ -205,8 +205,8 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
                         //rather than w2
         }
         
-        p_min = 0;
-        p_max = dcp.theta_e*20.;
+        p_min = 1.e-4;
+        p_max = sqrt(dcp.theta_e*40.);
         
         dcp.p_mom = (p_max-p_min)*xx[ndim-1];
         dcp.eps= sqrt(dcp.p_mom*dcp.p_mom +1.);

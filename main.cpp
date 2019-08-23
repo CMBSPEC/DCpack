@@ -268,13 +268,27 @@ int main(int argc, char *argv[])
         
         std::cout << "The run parameters are\n";
         std::cout << std::setprecision(15);
-        std::cout << "  eps   = " << rp.dcpar.eps  << std::endl;
-        std::cout << "  beta  = " << rp.dcpar.beta << std::endl;
-        std::cout << "  p     = " << rp.dcpar.p_mom << std::endl;
-        std::cout << "  Om0   = " << rp.dcpar.Om0  << std::endl;
-        std::cout << "  w2    = " << rp.dcpar.w2   << std::endl;
-        std::cout << "  Ommin = " << rp.dcpar.wmin*rp.dcpar.Om0 << std::endl;
-        std::cout << "  wmin  = " << rp.dcpar.wmin << std::endl;
+        if(is_thermic_e)
+        {
+            std::cout << "  theta_e = " << rp.dcpar.theta_e << std::endl;
+        }
+        else
+        {
+            std::cout << "  eps     = " << rp.dcpar.eps  << std::endl;
+            std::cout << "  beta    = " << rp.dcpar.beta << std::endl;
+            std::cout << "  p       = " << rp.dcpar.p_mom << std::endl;
+        }
+        if(is_thermic_g)
+        {
+            std::cout << "  theta_g = " << rp.dcpar.theta_g << std::endl;
+        }
+        else
+        {
+            std::cout << "  Om0     = " << rp.dcpar.Om0  << std::endl;
+        }
+        std::cout << "  w2      = " << rp.dcpar.w2   << std::endl;
+        std::cout << "  Ommin   = " << rp.dcpar.wmin*rp.dcpar.Om0 << std::endl;
+        std::cout << "  wmin    = " << rp.dcpar.wmin << std::endl;
         std::cout << "  number of sample points = " << rp.num_points << std::endl;
         std::cout << "  number of iterations = " << rp.iterations << std::endl;
         
@@ -332,10 +346,10 @@ int main(int argc, char *argv[])
         
         if(is_thermic_g)//for thermal photons w2 is actually Omega2
         {
-            if(is_thermic_e) w2_max=std::max(rp.dcpar.theta_g*100.,rp.dcpar.theta_e*100.);
+            if(is_thermic_e) w2_max= rp.dcpar.theta_g*100. + rp.dcpar.theta_e*10.;
             else w2_max = rp.dcpar.theta_g*100.;
         }
-        else if(is_thermic_e) w2_max= 1. + rp.dcpar.theta_e*100./rp.dcpar.Om0;
+        else if(is_thermic_e) w2_max= 1. + rp.dcpar.theta_e*10./rp.dcpar.Om0;
         else if(w_crit < 1.) w2_max = w_max_energy - 0.0001;
         else w2_max = w_max_constellations - 0.0001;        
         
