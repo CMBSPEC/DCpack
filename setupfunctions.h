@@ -20,6 +20,8 @@ struct DCparams
     double Om0  = 0.3;
     double w2   = 0.8;
     double wmin = 1.e-6;
+    double Ommin;
+    double theta_e, theta_g;
 };
 
 class runparams

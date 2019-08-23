@@ -66,6 +66,7 @@ double fabsA_times_signB(double A, double B);
 //========================================================================================
 double Planckian(double x_gamma);
 double MaxwellJuttner(double p_e, double theta_e);
-
+double DiracDeltaNormalization(double generic_moment);
+double N_Planckian(double theta_g);
 
 #endif

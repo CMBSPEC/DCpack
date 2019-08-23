@@ -451,12 +451,39 @@ double Planckian(double x_gamma)
 }
 
 //----------------------------------------------------------------------------------------
+double N_Planckian(double theta_g)//dx x^2 n(x/theta_g)
+{
+    return 2.404113806 * theta_g*theta_g*theta_g;
+}
+
+
+//----------------------------------------------------------------------------------------
 double MaxwellJuttner(double p_e, double theta_e)
 {
-    double norm = 4.*M_PI*theta_e*cyl_bessel_k(2, 1./theta_e);
-    return exp(-sqrt(1.+p_e*p_e)/theta_e) /norm;
+    double norm = 0;
+    
+    if(theta_e < 1.e-3)
+        norm = theta_e*sqrt(theta_e)*
+                        15.74960995*(1. + 1.875 * theta_e);
+                        
+    else if(theta_e < 1.e-2)
+        norm = theta_e*sqrt(theta_e)* 15.74960995 *(1. + (1.875 
+                                                        + 0.8203125 * theta_e) * theta_e);
+
+    else if(theta_e < 1.e-1)
+        norm = theta_e*sqrt(theta_e)* 15.74960995* (1. + theta_e *(1.875 
+            + theta_e * (0.8203125 + theta_e * (-0.3076171875 + theta_e * (0.3172302246 
+                                                            - 0.515499115 * theta_e)))));
+                        
+    else norm = 4.*M_PI*theta_e*cyl_bessel_k(2, 1./theta_e)*exp(1./theta_e);
+    
+    return exp(1./theta_e - sqrt(1.+p_e*p_e)/theta_e)/norm;
 }
 
 //----------------------------------------------------------------------------------------
+double DiracDeltaNormalization(double generic_moment)
+{
+    return 2.*M_PI*M_PI/generic_moment/generic_moment;
+}
 
 

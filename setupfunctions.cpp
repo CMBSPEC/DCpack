@@ -16,6 +16,7 @@ extern bool is_suave, is_vegas, is_bruteforce, is_patterson;
 extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;
 extern bool is_doppler_regime;
 extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
+extern bool is_thermic_g, is_thermic_e;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -253,11 +254,26 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
         dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom +1.);
         dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
     }
+    else if(fuffa == "Te_in_K")
+    {
+        if_runpars >> dcpar.theta_e;
+        dcpar.theta_e*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        
+        dcpar.p_mom = dcpar.beta = dcpar.eps = nan("");
+        is_thermic_e = true;
+    }
     else goto hasfailed;
     
     if_runpars >> fuffa;
-    if(fuffa!= "omega0") goto hasfailed;
-    if_runpars >> dcpar.Om0;
+    if(fuffa == "omega0") if_runpars >> dcpar.Om0;
+    else if(fuffa == "Tg_in_K")
+    {
+        if_runpars >> dcpar.theta_g;
+        dcpar.theta_g*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        dcpar.Om0 = nan("");
+        is_thermic_g = true;
+    }
+    else goto hasfailed;
     
     if_runpars >> fuffa;
     if(fuffa!= "w2") goto hasfailed;
@@ -270,8 +286,17 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     }
     else if(fuffa == "Ommin")
     {
-        if_runpars >> dcpar.wmin;
-        dcpar.wmin = dcpar.wmin/dcpar.Om0;
+        if(is_thermic_g)
+        {
+            if_runpars >> dcpar.Ommin;
+            dcpar.wmin = nan("");
+        }
+        else
+        {
+            if_runpars >> dcpar.wmin;
+            dcpar.wmin = dcpar.wmin/dcpar.Om0;
+            dcpar.Ommin = nan("");
+        }
     }
     else goto hasfailed;
     

@@ -37,6 +37,7 @@ extern bool is_suave, is_vegas, is_bruteforce, is_patterson;
 extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;
 extern bool is_doppler_regime;
 extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
+extern bool is_thermic_g, is_thermic_e;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -63,7 +64,7 @@ static int Integrand(const int *ndim, const cubareal xx[],
         std::cout << "Starting evaluation of the integrand\n";
     }
 
-    DCintegrand dcint(dcpar);
+    DCintegrand dcint(dcpar, (short)*ndim, xx);
     if(vrb>6)
     {
         std::cout << "DCintegrand has been initialized\n";
@@ -92,6 +93,14 @@ static int Integrand(const int *ndim, const cubareal xx[],
         std::cerr << "ERROR occurred in dcint.set_constellation\n";
         return -999;//value used to abort integration in cuba
     }
+    if(dbg>3)
+    {
+        std::cerr << "Constellation set\n";
+    }
+    
+    int my_ndim = *ndim;
+    if(is_thermic_e) my_ndim--;
+    if(is_thermic_g) my_ndim--;
     
     if(dcint.ask_is_conditional_kernel())
     {
@@ -103,7 +112,7 @@ static int Integrand(const int *ndim, const cubareal xx[],
         
         ff[0] = dcint.get_integrand();
     }
-    else if(*ndim==5)
+    else if(my_ndim==5)
     {
         if(dcint.set_integrand_standard_parametrization())
         {
@@ -113,7 +122,7 @@ static int Integrand(const int *ndim, const cubareal xx[],
     
         ff[0] = dcint.get_integrand();
     }
-    else if(*ndim==4)
+    else if(my_ndim==4)
     {
         double mu_02_min = dcint.get_mu02_min();
         double mu_02_max = dcint.get_mu02_max();
@@ -138,8 +147,13 @@ static int Integrand(const int *ndim, const cubareal xx[],
                                                   &dcint
                                                  );
     }
-    
-  return 0;
+    else
+    {
+        printerror("I should not be here");
+        exit(1);
+    }
+        
+    return 0;
 }
 
 //----------------------------------------------------------------------------------------
@@ -159,7 +173,7 @@ double DCintegrand::set_integrand_ExternalIntegrator(double mu02)
 }
 
 //----------------------------------------------------------------------------------------
-DCintegrand::DCintegrand(void *userdata)
+DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
 {
     if(dbg>3)
     {
@@ -177,9 +191,88 @@ DCintegrand::DCintegrand(void *userdata)
     {
         std::cerr << "pointer dereferencing: OK\n";
     }
+    
+    if(is_thermic_e)
+    {
+        if(is_thermic_g)//both
+        {
+            Om0_max = dcp.theta_g*20.;
+            Om0_min = dcp.theta_g/10.;
+            
+            dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-2];
+            dcp.w2/=dcp.Om0;//for thermic particles Om0
+                        //is not well defined so we have to set up things in terms of Om2
+                        //rather than w2
+        }
+        
+        p_min = 0;
+        p_max = dcp.theta_e*20.;
+        
+        dcp.p_mom = (p_max-p_min)*xx[ndim-1];
+        dcp.eps= sqrt(dcp.p_mom*dcp.p_mom +1.);
+        dcp.beta= dcp.p_mom/dcp.eps;
+/*        
+        std::stringstream errormess;
+        errormess << "the code ended up in a condition that I didn't anticipate: if c >=< 0\n"
+         << std::setprecision(15) << "w2 = " << dcp.w2 << std::endl
+         << "Om0 = " << dcp.Om0 << "\nEps = " << dcp.eps << "\nbeta = " << dcp.beta << "\n";
+                  
+        printerror(errormess.str());
+        exit(1);*/
+    }
+    else if(is_thermic_g)//only g
+    {
+        Om0_max = dcp.theta_g*20.;
+        Om0_min = dcp.theta_g/10.;
+        
+        dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-1];
+        dcp.w2/=dcp.Om0;//for thermic particles Om0
+                        //is not well defined so we have to set up things in terms of Om2
+                        //rather than w2
+        dcp.wmin = dcp.Ommin/dcp.Om0;
+    }
 
     Normalization = 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
     Norm_cs = 128.*M_PI*dcp.Om0*dcp.eps/(9.*dcp.w2*dcp.w2);
+    
+    if(is_thermic_e)
+    {
+        double replfunc = MaxwellJuttner(dcp.p_mom, dcp.theta_e);
+        replfunc /= DiracDeltaNormalization(dcp.p_mom);
+        
+        Normalization /= replfunc;
+        Norm_cs /= replfunc;
+    }
+    else if(is_thermic_g)//only g
+    {
+        double x0 = dcp.Om0/dcp.theta_g;
+            
+        double replfunc = Planckian(x0)/N_Planckian(dcp.theta_g);//Planckian 
+                                            //normalized to the number of particles
+        replfunc /= DiracDeltaNormalization(dcp.Om0);//removes the dirac delta stuff
+        
+        Normalization /= replfunc;
+        Norm_cs /= replfunc;
+    }
+    
+    if(Normalization!=Normalization)
+    {
+        std::stringstream mess;
+        
+        mess << "Normalization is wrong\n"
+        << "Normalization = " << 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2)
+        << "\nPlanck stuff = " << Planckian(dcp.Om0/dcp.theta_g) << "  " 
+                               << N_Planckian(dcp.theta_g) << "  "
+                               << DiracDeltaNormalization(dcp.Om0)
+        << "\nMaxJutt stuff = " << MaxwellJuttner(dcp.p_mom, dcp.theta_e) << "  "
+                                << DiracDeltaNormalization(dcp.p_mom);
+        printerror(mess.str());
+        
+        exit(1);
+    }
+        
+        
+    
     
 //w1 is not only bounded from below: it must also not exceed the total energy 
 //of the initial system.
@@ -817,9 +910,24 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
     }
     else
     {
-        printerror("the code ended up in a condition that I didn't anticipate: if c >=< 0");
+        std::stringstream errormess;
+        errormess << "the code ended up in a condition that I didn't anticipate: if c >=< 0\n"
+         << std::setprecision(15) << "w2 = " << dcp.w2 << std::endl
+         << "Om0 = " << dcp.Om0 << "\nEps = " << dcp.eps << "\nbeta = " << dcp.beta << "\n"
+         << "\t\t\t\t\tphie= " << cst.phie << std::endl
+         << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl
+         << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                  << "mu_e0_max= " << mu_e0_max << ",\t"
+                  << "mu_e0= "     << cst.mu_e0 << std::endl
+         << "  mu_01_min= " << mu_01_min << ",\t" 
+                  << "mu_01_max= " << mu_01_max << ",\t"
+                  << "mu_01= "     << cst.mu_01 << std::endl
+         << "  mu_02_min= " << mu_02_min << ",\t" 
+                  << "mu_02_max= " << mu_02_max << ",\t"
+                  << "mu_02= "     << cst.mu_02 << std::endl;
+                  
+        printerror(errormess.str());
         return true;
-    
     }
     
     if(dbg>3)
@@ -1187,6 +1295,11 @@ bool DCintegrand::set_integrand_standard_parametrization()
     //mu_02_min and mu_02_max are set to a strange number for debugging purposes
             integrand = 0.;
             return false;
+            
+            if(dbg>3)
+            {
+                std::cout << "mumin=mumax" << std::endl;
+            }
         }
         else
         {
@@ -1299,7 +1412,7 @@ bool DCintegrand::set_integrand_standard_parametrization()
     //phi2 integration.
         integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
         
-        if(integrand < 0.)
+        if(integrand < 0. || integrand != integrand)
         {
             std::stringstream errormess;
             
@@ -1692,6 +1805,32 @@ bool DCintegrand::set_integrand_conditional_kernel()
 //---------------------------------------------------------------------------------------
 double DCintegrand::get_integrand()
 {
+    if(integrand!=integrand)
+    {
+        std::stringstream errormess;
+        
+        errormess << "integrand is " << integrand << "\n";
+        
+        errormess << std::setprecision(15) << "w2= " << dcp.w2
+                << ",\tset_XGOmegas_w2_3int= " << XGOmegas_w2 << std::endl;
+    
+        errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+        errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+        errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                << "mu_e0_max= " << mu_e0_max << ",\t"
+                << "mu_e0= "     << cst.mu_e0 << std::endl;
+        errormess << "  mu_01_min= " << mu_01_min << ",\t" 
+                << "mu_01_max= " << mu_01_max << ",\t"
+                << "mu_01= "     << cst.mu_01 << std::endl;
+        errormess << "  mu_02_min= " << mu_02_min << ",\t" 
+                << "mu_02_max= " << mu_02_max << ",\t"
+                << "mu_02= "     << cst.mu_02 << std::endl;
+        errormess << "w1= " << w1 << std::endl;      
+        
+        printerror(errormess.str());
+        exit(1);
+                
+    }
     return integrand;
 }
 
@@ -2043,6 +2182,9 @@ bool DCintegrand::set_Jacobian()
     }
 
     Jacobian = j_phi1 * j_phie * j_mu_01 * j4 * j5;
+    
+    if(is_thermic_e) Jacobian *= (p_max-p_min);
+    if(is_thermic_g) Jacobian *= (Om0_max-Om0_min);
     
     if(dbg>3)
     {
@@ -2712,14 +2854,18 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
         std::cout << std::endl;
         printfineline();
 
-        std::cout << "w2 = " << std::fixed << std::setprecision(12) << dcpar.w2 << std::endl;
+        std::cout << "w2 = "<<std::fixed<< std::setprecision(12) << dcpar.w2 << std::endl;
     }
 
+    int ndim;//number of dimensions of the integral
+    if(dcpar.w2 < DC_FUN_W2SOFT && !is_thermic_e && !is_thermic_g)  ndim = 3;
+    else ndim = 5;
+    
+    if(is_thermic_e) ndim++;
+    if(is_thermic_g) ndim++;
+    
     if(is_suave)
         {
-        int ndim;//number of dimensions of the integral
-        if(dcpar.w2 < DC_FUN_W2SOFT)  ndim = 3;
-        else ndim = 5;
         
         int NCOMP = 1;//number of components of the integrand. 1 since it's a scalar
         int NVEC = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
@@ -2763,9 +2909,6 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     if(is_vegas)
     {
         long long int neval;
-        int ndim;//number of dimensions of the integral
-        if(dcpar.w2 < DC_FUN_W2SOFT)  ndim = 3;
-        else ndim = 5;
         
         int ncomp = 1;//number of components of the integrand. 1 since it's a scalar
         long long int nvec = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help
@@ -2810,10 +2953,7 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     }
     else//default to cuhre
     {
-        int ndim;//number of dimensions of the integral
-        if(dcpar.w2 < DC_FUN_W2SOFT) ndim = 3;
-        else if(is_patterson) ndim = 4;
-        else ndim = 5;
+        if(is_patterson) ndim = 4;
         
         int ncomp = 1;//number of components of the integrand. 1 since it's a scalar
         int nvec = 1;//number of points to be evaluated in a single go by the integrand function. Used to vectorize the code. Not used at the moment, we will see if it might help

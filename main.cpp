@@ -42,7 +42,10 @@ bool is_doppler_regime = false;
 bool remove_radiative_corrections = false;
 bool add_radiative_corrections = false;
 bool is_w1_soft_removed = false;
-    
+
+bool is_thermic_e = false;
+bool is_thermic_g = false;    
+
 std::vector<SplineSet> DiLogSPL;
 
 
@@ -305,9 +308,14 @@ int main(int argc, char *argv[])
     {
 //I don't want to end up integrating a single point,
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
-        double w2_min = is_conditionalKernel_mu02 || 
-                        is_conditionalKernel_mue0 ?
-                        0.4 : rp.shy * rp.dcpar.wmin;
+        double w2_min;
+        if(is_conditionalKernel_mu02 || is_conditionalKernel_mue0) w2_min = 0.4;
+        else if(is_thermic_g)//for thermal particles w2 is actually Omega2
+        {
+            if(is_thermic_e) w2_min=std::min(rp.dcpar.theta_g/100., rp.dcpar.theta_e/100.);
+            else w2_min = rp.dcpar.theta_g/100.;
+        }
+        else w2_min = rp.shy * rp.dcpar.wmin;
 
 //w2 is not only bounded from below: it must also not exceed w_max.
 //If w_crit < 1, w_max is given by the total energy of the initial system,
@@ -318,14 +326,19 @@ int main(int argc, char *argv[])
                                        
         double w_max_energy =   1. + rp.dcpar.eps /rp.dcpar.Om0 - 1./rp.dcpar.Om0;
         
-        double w_crit = 0.5*(  1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
+        double w_crit = 0.5*(1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
         
-        double w2_max = (w_crit < 1.) ?
-//                         w_max_energy         - std::max(w2_min, 0.0001) :
-//                         w_max_constellations - std::max(w2_min, 0.0001);
-                        w_max_energy         - 0.0001 :
-                        w_max_constellations - 0.0001;
-
+        double w2_max;
+        
+        if(is_thermic_g)//for thermal photons w2 is actually Omega2
+        {
+            if(is_thermic_e) w2_max=std::max(rp.dcpar.theta_g*100.,rp.dcpar.theta_e*100.);
+            else w2_max = rp.dcpar.theta_g*100.;
+        }
+        else if(is_thermic_e) w2_max= 1. + rp.dcpar.theta_e*100./rp.dcpar.Om0;
+        else if(w_crit < 1.) w2_max = w_max_energy - 0.0001;
+        else w2_max = w_max_constellations - 0.0001;        
+        
         if(do_zoom)
         {
             double temp_min = (1.-rp.dcpar.beta)
@@ -504,7 +517,9 @@ int main(int argc, char *argv[])
                << "\n#   beta = " << rp.dcpar.beta
                << "\n#   Om0  = " << rp.dcpar.Om0
                << "\n#   wmin = " << rp.dcpar.wmin
-               << "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n";    
+               << is_thermic_e||is_thermic_g ? 
+            "\n#\n# 1:Om_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
+            "\n#\n# 1:Om_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n";
     
     for(int i = 0; i < v_w2.size(); i++)
     {

@@ -1,6 +1,6 @@
 
 CC      = g++
-CFLAGS  = -std=c++11 -O3
+CFLAGS  = -std=c++11 -O0 -g
 
 LIBPATH = $(BOOSTPATH)
 BOOSTPATH = -I/usr/local/lib/boost_1_68_0/

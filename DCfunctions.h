@@ -24,7 +24,7 @@ struct constellation
 class DCintegrand
 {
   public:
-    DCintegrand(void *userdata);
+    DCintegrand(void *userdata, short ndim, const double xx[]);
     
     bool set_constellation(const double xx[]);
     bool set_constellation_w2_soft(const double xx[]);
@@ -107,6 +107,8 @@ class DCintegrand
     double mu_e0_min, mu_e0_max;
     double mu_01_min, mu_01_max;
     long double mu_02_min, mu_02_max;
+    double p_min, p_max;
+    double Om0_min, Om0_max;
     
     bool set_cst_phie_value_and_boundaries(double xx4);
     bool set_cst_mue0_value_and_boundaries(double xx4);

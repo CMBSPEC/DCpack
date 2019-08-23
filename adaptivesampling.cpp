@@ -82,8 +82,7 @@ std::vector <double> adaptive_sampling(const std::vector <double> xs,
                       
         if(t.angle != t.angle)
         {
-            std::cout << "angle not well defined\n";
-            std::cout << i << std::endl
+            std::cout << "angle #" << i << " not well defined\n"
                       << t.left.y << "\t" << t.here.y << "\t" << t.right.y << "\n" 
                       << t.left.x << "\t" << t.here.x << "\t" << t.right.x << "\n"
                       << lx << " " << ly << " " << rx << " " << ry << "\n"
