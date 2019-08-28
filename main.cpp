@@ -43,8 +43,8 @@ bool remove_radiative_corrections = false;
 bool add_radiative_corrections = false;
 bool is_w1_soft_removed = false;
 
-bool is_thermic_e = false;
-bool is_thermic_g = false;    
+bool is_thermal_e = false;
+bool is_thermal_g = false;    
 
 std::vector<SplineSet> DiLogSPL;
 
@@ -268,7 +268,7 @@ int main(int argc, char *argv[])
         
         std::cout << "The run parameters are\n";
         std::cout << std::setprecision(15);
-        if(is_thermic_e)
+        if(is_thermal_e)
         {
             std::cout << "  theta_e = " << rp.dcpar.theta_e << std::endl;
         }
@@ -278,7 +278,7 @@ int main(int argc, char *argv[])
             std::cout << "  beta    = " << rp.dcpar.beta << std::endl;
             std::cout << "  p       = " << rp.dcpar.p_mom << std::endl;
         }
-        if(is_thermic_g)
+        if(is_thermal_g)
         {
             std::cout << "  theta_g = " << rp.dcpar.theta_g << std::endl;
         }
@@ -287,7 +287,7 @@ int main(int argc, char *argv[])
             std::cout << "  Om0     = " << rp.dcpar.Om0  << std::endl;
         }
         std::cout << "  w2      = " << rp.dcpar.w2   << std::endl;
-        std::cout << "  Ommin   = " << (is_thermic_g ?
+        std::cout << "  Ommin   = " << (is_thermal_g ?
                                         rp.dcpar.Ommin :
                                         rp.dcpar.wmin*rp.dcpar.Om0
                                        ) << std::endl;
@@ -327,9 +327,9 @@ int main(int argc, char *argv[])
 //therefore I keep w2 clear of the extremes by an amount shy*wmin
         double w2_min;
         if(is_conditionalKernel_mu02 || is_conditionalKernel_mue0) w2_min = 0.4;
-        else if(is_thermic_g)//for thermal particles w2 is actually Omega2
+        else if(is_thermal_g)//for thermal particles w2 is actually Omega2
         {
-            if(is_thermic_e) w2_min=std::min(rp.dcpar.theta_g/100., rp.dcpar.theta_e/100.);
+            if(is_thermal_e) w2_min=std::min(rp.dcpar.theta_g/100., rp.dcpar.theta_e/100.);
             else w2_min = rp.dcpar.theta_g/100.;
         }
         else w2_min = rp.shy * rp.dcpar.wmin;
@@ -347,12 +347,12 @@ int main(int argc, char *argv[])
         
         double w2_max;
         
-        if(is_thermic_g)//for thermal photons w2 is actually Omega2
+        if(is_thermal_g)//for thermal photons w2 is actually Omega2
         {
-            if(is_thermic_e) w2_max= rp.dcpar.theta_g*20. + rp.dcpar.theta_e*10.;
+            if(is_thermal_e) w2_max= rp.dcpar.theta_g*20. + rp.dcpar.theta_e*10.;
             else w2_max = rp.dcpar.theta_g*20.;
         }
-        else if(is_thermic_e) w2_max= 1. + rp.dcpar.theta_e*10./rp.dcpar.Om0;
+        else if(is_thermal_e) w2_max= 1. + rp.dcpar.theta_e*10./rp.dcpar.Om0;
         else if(w_crit < 1.) w2_max = w_max_energy - 0.0001;
         else w2_max = w_max_constellations - 0.0001;        
         
@@ -530,13 +530,13 @@ int main(int argc, char *argv[])
     of_1phKern << "# Renormalized Gould function w*H(w)\n"
                << "# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
                << "# Run parameters are:\n";
-    if(is_thermic_e) of_1phKern <<   "#   theta_e = " << rp.dcpar.theta_e;
+    if(is_thermal_e) of_1phKern <<   "#   theta_e = " << rp.dcpar.theta_e;
     else             of_1phKern <<   "#   eps     = " << rp.dcpar.eps
                                 << "\n#   beta    = " << rp.dcpar.beta;
-    if(is_thermic_g) of_1phKern << "\n#   theta_g = " << rp.dcpar.theta_g;
+    if(is_thermal_g) of_1phKern << "\n#   theta_g = " << rp.dcpar.theta_g;
     else             of_1phKern << "\n#   Om0     = " << rp.dcpar.Om0;
     of_1phKern << "\n#   wmin    = " << rp.dcpar.wmin
-               << (is_thermic_g ? 
+               << (is_thermal_g ? 
             "\n#\n# 1:Om_2\t\t2:I_4(Om_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
             "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n");
     

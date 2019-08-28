@@ -37,7 +37,7 @@ extern bool is_suave, is_vegas, is_bruteforce, is_patterson;
 extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;
 extern bool is_doppler_regime;
 extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
-extern bool is_thermic_g, is_thermic_e;
+extern bool is_thermal_g, is_thermal_e;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -99,8 +99,8 @@ static int Integrand(const int *ndim, const cubareal xx[],
     }
     
     int my_ndim = *ndim;
-    if(is_thermic_e) my_ndim--;
-    if(is_thermic_g) my_ndim--;
+    if(is_thermal_e) my_ndim--;
+    if(is_thermal_g) my_ndim--;
     
     if(dcint.ask_is_conditional_kernel())
     {
@@ -192,7 +192,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         std::cerr << "pointer dereferencing: OK\n";
     }
     
-    if(is_thermic_e)
+    if(is_thermal_e)
     {
         p_min = 1.e-4;
         p_max = sqrt(dcp.theta_e*40.);
@@ -201,7 +201,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         dcp.eps= sqrt(dcp.p_mom*dcp.p_mom +1.);
         dcp.beta= dcp.p_mom/dcp.eps;
 
-        if(is_thermic_g)//both
+        if(is_thermal_g)//both
         {
             Om0_max = dcp.theta_g*20.;
             Om0_min = std::max(dcp.theta_g/10., dcp.w2-dcp.eps+1.);
@@ -214,7 +214,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         }
         
     }
-    else if(is_thermic_g)//only g
+    else if(is_thermal_g)//only g
     {
         Om0_max = dcp.theta_g*20.;
         Om0_min = std::max(dcp.theta_g/10., dcp.w2-dcp.eps+1.);
@@ -232,7 +232,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
     Normalization = 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
     Norm_cs = 128.*M_PI*dcp.Om0*dcp.eps/(9.*dcp.w2*dcp.w2);
     
-    if(is_thermic_e)
+    if(is_thermal_e)
     {
         double replfunc = MaxwellJuttner(dcp.p_mom, dcp.theta_e);
         replfunc /= DiracDeltaNormalization(dcp.p_mom);
@@ -241,7 +241,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         Norm_cs /= replfunc;
     }
     
-    if(is_thermic_g)
+    if(is_thermal_g)
     {
         double x0 = dcp.Om0/dcp.theta_g;
             
@@ -287,7 +287,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
 //----------------------------------------------------------------------------------------
 bool DCintegrand::set_constellation(const double xx[])
 {
-    if(fabs(Om0_max-Om0_min)<1.e-14 && is_thermic_g)
+    if(fabs(Om0_max-Om0_min)<1.e-14 && is_thermal_g)
     {
         mu_02_max = mu_02_min = 16;
         return false;
@@ -2191,8 +2191,8 @@ bool DCintegrand::set_Jacobian()
 
     Jacobian = j_phi1 * j_phie * j_mu_01 * j4 * j5;
     
-    if(is_thermic_e) Jacobian *= (p_max-p_min);
-    if(is_thermic_g) Jacobian *= (Om0_max-Om0_min);
+    if(is_thermal_e) Jacobian *= (p_max-p_min);
+    if(is_thermal_g) Jacobian *= (Om0_max-Om0_min);
     
     if(dbg>3)
     {
@@ -2866,11 +2866,11 @@ bool DCintegrator(DCparams dcpar, double *H_w2, double *error,
     }
 
     int ndim;//number of dimensions of the integral
-    if(dcpar.w2 < DC_FUN_W2SOFT && !is_thermic_e && !is_thermic_g)  ndim = 3;
+    if(dcpar.w2 < DC_FUN_W2SOFT && !is_thermal_e && !is_thermal_g)  ndim = 3;
     else ndim = 5;
     
-    if(is_thermic_e) ndim++;
-    if(is_thermic_g) ndim++;
+    if(is_thermal_e) ndim++;
+    if(is_thermal_g) ndim++;
     
     if(is_suave)
         {

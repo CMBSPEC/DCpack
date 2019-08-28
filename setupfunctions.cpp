@@ -16,7 +16,7 @@ extern bool is_suave, is_vegas, is_bruteforce, is_patterson;
 extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;
 extern bool is_doppler_regime;
 extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
-extern bool is_thermic_g, is_thermic_e;
+extern bool is_thermal_g, is_thermal_e;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -260,7 +260,7 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
         dcpar.theta_e*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
         
         dcpar.p_mom = dcpar.beta = dcpar.eps = nan("");
-        is_thermic_e = true;
+        is_thermal_e = true;
     }
     else goto hasfailed;
     
@@ -271,7 +271,7 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
         if_runpars >> dcpar.theta_g;
         dcpar.theta_g*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
         dcpar.Om0 = nan("");
-        is_thermic_g = true;
+        is_thermal_g = true;
     }
     else goto hasfailed;
     
@@ -286,7 +286,7 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     }
     else if(fuffa == "Ommin")
     {
-        if(is_thermic_g)
+        if(is_thermal_g)
         {
             if_runpars >> dcpar.Ommin;
             dcpar.wmin = nan("");
