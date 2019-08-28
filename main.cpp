@@ -44,7 +44,8 @@ bool add_radiative_corrections = false;
 bool is_w1_soft_removed = false;
 
 bool is_thermal_e = false;
-bool is_thermal_g = false;    
+bool is_thermal_g = false;   
+bool has_induced_effects = false;
 
 std::vector<SplineSet> DiLogSPL;
 
@@ -66,7 +67,7 @@ int main(int argc, char *argv[])
     
 //Command line parameters handling
     int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDZzy:Y:m:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDiZzy:Y:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -137,6 +138,10 @@ int main(int argc, char *argv[])
                 is_doppler_regime = true;
                 break;
                 
+            case 'i':
+                has_induced_effects = true;
+                break;
+                
             case 'm':
                 n_moment_energy = atoi(optarg);
                 break;
@@ -174,6 +179,7 @@ int main(int argc, char *argv[])
                           << "  -k \t\tUse Conditional Kernel mu02 approach\n"
                           << "  -K \t\tUse Conditional Kernel mue0 approach\n"
                           << "  -D \t\tUse Doppler regime approximated expression\n"
+                          << "  -i \t\tConsider induced effects\n"
                           << "  -r \t\tRemove radiative correction divergence\n"
                           << "  -R \t\tAdd full radiative corrections\n"
                           << "  -s \t\tRemove soft w1 divergence\n"

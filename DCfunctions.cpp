@@ -38,6 +38,7 @@ extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;
 extern bool is_doppler_regime;
 extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
 extern bool is_thermal_g, is_thermal_e;
+extern bool has_induced_effects;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -194,7 +195,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
     
     if(is_thermal_e)
     {
-        p_min = 1.e-4;
+        p_min = sqrt(dcp.theta_e/1.e4);
         p_max = sqrt(dcp.theta_e*40.);
         
         dcp.p_mom = (p_max-p_min)*xx[ndim-1] + p_min;
@@ -1352,6 +1353,8 @@ bool DCintegrand::set_integrand_standard_parametrization()
 //phi2 integration.
         integrand = 2.*M_PI * Jacobian * XGOmegas_w1 / Normalization;
         
+        if(has_induced_effects && is_thermal_g) integrand *= 1.+Planckian(w1*dcp.Om0/dcp.theta_g);
+        
         if(integrand < 0.)
         {
             std::stringstream errormess;
@@ -1419,6 +1422,8 @@ bool DCintegrand::set_integrand_standard_parametrization()
     //the integral is already multiplied by 2pi to take into account the trivial 
     //phi2 integration.
         integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
+        
+        if(has_induced_effects && is_thermal_g) integrand *= 1.+Planckian(w1*dcp.Om0/dcp.theta_g);
         
         if(integrand < 0. || integrand != integrand)
         {
@@ -1599,6 +1604,8 @@ bool DCintegrand::set_integrand_w2_soft()
 //phi2 integration.
     integrand = 2.*M_PI * Jacobian * XGOmegas_w2 / Normalization;
     
+    if(has_induced_effects && is_thermal_g) integrand *= 1.+Planckian(w1*dcp.Om0/dcp.theta_g);
+    
     if(integrand < 0. || integrand!=integrand)
     {
         std::stringstream errormess;
@@ -1756,6 +1763,8 @@ bool DCintegrand::set_integrand_conditional_kernel()
 //the integral is already multiplied by 2pi to take into account the trivial 
 //phi2 integration.
         double temp_integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
+        
+        if(has_induced_effects && is_thermal_g) integrand *= 1.+Planckian(w1*dcp.Om0/dcp.theta_g);
         
         if(temp_integrand < 0.)
         {
