@@ -543,7 +543,8 @@ int main(int argc, char *argv[])
     for(int i = 0; i < v_w2.size(); i++)
     {
         of_1phKern << std::fixed << std::setprecision(10)
-                   << v_w2[i] << "\t"
+                   << (is_thermal_g ? v_w2[i] : v_w2[i]/rp.dcpar.theta_g) << "\t"
+                           //if the photons are thermal we want to plot x_2 rather than w2
                    << std::scientific << v_H_w2[i]
                    << "\t" << v_error[i]
                    << std::fixed << "\t" << v_probability[i]

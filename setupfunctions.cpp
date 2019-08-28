@@ -254,10 +254,11 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
         dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom +1.);
         dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
     }
-    else if(fuffa == "Te_in_K")
+    else if(fuffa == "Te_in_K" || fuffa == "theta_e")
     {
         if_runpars >> dcpar.theta_e;
-        dcpar.theta_e*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        
+        if(fuffa=="Te_in_K") dcpar.theta_e*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
         
         dcpar.p_mom = dcpar.beta = dcpar.eps = nan("");
         is_thermal_e = true;
@@ -266,10 +267,12 @@ bool runparams::parserplaceholder(std::ifstream & if_runpars)
     
     if_runpars >> fuffa;
     if(fuffa == "omega0") if_runpars >> dcpar.Om0;
-    else if(fuffa == "Tg_in_K")
+    else if(fuffa == "Tg_in_K" || fuffa == "theta_g")
     {
         if_runpars >> dcpar.theta_g;
-        dcpar.theta_g*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        
+        if(fuffa=="Tg_in_K") dcpar.theta_g*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        
         dcpar.Om0 = nan("");
         is_thermal_g = true;
     }
