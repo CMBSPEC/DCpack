@@ -451,9 +451,9 @@ double Planckian(double x_gamma)
 }
 
 //----------------------------------------------------------------------------------------
-double N_Planckian(double theta_g)//dx x^2 n(x/theta_g)
+double I4_Planckian(double theta_g)//dx x^2 n(x/theta_g)
 {
-    return 2.404113806 * theta_g*theta_g*theta_g;
+    return 24.8863 * pow(theta_g,5);
 }
 
 
@@ -490,7 +490,7 @@ double MaxwellJuttner(double p_e, double theta_e)
     double Q = 1. - theta_e*(15./8. - 0.5*x*x) + 
                 theta_e*theta_e*(345./128. - 15./16.*x*x - 0.5*x*x*x + 1./8. *x*x*x*x);
                 
-    return N*Q;
+    return N*Q*Power(2.*M_PI,3);
 }
 
 //----------------------------------------------------------------------------------------

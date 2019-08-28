@@ -287,7 +287,10 @@ int main(int argc, char *argv[])
             std::cout << "  Om0     = " << rp.dcpar.Om0  << std::endl;
         }
         std::cout << "  w2      = " << rp.dcpar.w2   << std::endl;
-        std::cout << "  Ommin   = " << rp.dcpar.wmin*rp.dcpar.Om0 << std::endl;
+        std::cout << "  Ommin   = " << (is_thermic_g ?
+                                        rp.dcpar.Ommin :
+                                        rp.dcpar.wmin*rp.dcpar.Om0
+                                       ) << std::endl;
         std::cout << "  wmin    = " << rp.dcpar.wmin << std::endl;
         std::cout << "  number of sample points = " << rp.num_points << std::endl;
         std::cout << "  number of iterations = " << rp.iterations << std::endl;
@@ -346,8 +349,8 @@ int main(int argc, char *argv[])
         
         if(is_thermic_g)//for thermal photons w2 is actually Omega2
         {
-            if(is_thermic_e) w2_max= rp.dcpar.theta_g*100. + rp.dcpar.theta_e*10.;
-            else w2_max = rp.dcpar.theta_g*100.;
+            if(is_thermic_e) w2_max= rp.dcpar.theta_g*20. + rp.dcpar.theta_e*10.;
+            else w2_max = rp.dcpar.theta_g*20.;
         }
         else if(is_thermic_e) w2_max= 1. + rp.dcpar.theta_e*10./rp.dcpar.Om0;
         else if(w_crit < 1.) w2_max = w_max_energy - 0.0001;
@@ -526,14 +529,16 @@ int main(int argc, char *argv[])
 //Write header
     of_1phKern << "# Renormalized Gould function w*H(w)\n"
                << "# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
-               << "# Run parameters are:\n"
-               << "#   eps  = " << rp.dcpar.eps
-               << "\n#   beta = " << rp.dcpar.beta
-               << "\n#   Om0  = " << rp.dcpar.Om0
-               << "\n#   wmin = " << rp.dcpar.wmin
-               << is_thermic_e||is_thermic_g ? 
-            "\n#\n# 1:Om_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
-            "\n#\n# 1:Om_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n";
+               << "# Run parameters are:\n";
+    if(is_thermic_e) of_1phKern <<   "#   theta_e = " << rp.dcpar.theta_e;
+    else             of_1phKern <<   "#   eps     = " << rp.dcpar.eps
+                                << "\n#   beta    = " << rp.dcpar.beta;
+    if(is_thermic_g) of_1phKern << "\n#   theta_g = " << rp.dcpar.theta_g;
+    else             of_1phKern << "\n#   Om0     = " << rp.dcpar.Om0;
+    of_1phKern << "\n#   wmin    = " << rp.dcpar.wmin
+               << (is_thermic_g ? 
+            "\n#\n# 1:Om_2\t\t2:I_4(Om_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
+            "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n");
     
     for(int i = 0; i < v_w2.size(); i++)
     {

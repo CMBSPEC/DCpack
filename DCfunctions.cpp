@@ -194,41 +194,38 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
     
     if(is_thermic_e)
     {
-        if(is_thermic_g)//both
-        {
-            Om0_max = dcp.theta_g*20.;
-            Om0_min = dcp.theta_g/10.;
-            
-            dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-2];
-            dcp.w2/=dcp.Om0;//for thermic particles Om0
-                        //is not well defined so we have to set up things in terms of Om2
-                        //rather than w2
-        }
-        
         p_min = 1.e-4;
         p_max = sqrt(dcp.theta_e*40.);
         
-        dcp.p_mom = (p_max-p_min)*xx[ndim-1];
+        dcp.p_mom = (p_max-p_min)*xx[ndim-1] + p_min;
         dcp.eps= sqrt(dcp.p_mom*dcp.p_mom +1.);
         dcp.beta= dcp.p_mom/dcp.eps;
-/*        
-        std::stringstream errormess;
-        errormess << "the code ended up in a condition that I didn't anticipate: if c >=< 0\n"
-         << std::setprecision(15) << "w2 = " << dcp.w2 << std::endl
-         << "Om0 = " << dcp.Om0 << "\nEps = " << dcp.eps << "\nbeta = " << dcp.beta << "\n";
-                  
-        printerror(errormess.str());
-        exit(1);*/
+
+        if(is_thermic_g)//both
+        {
+            Om0_max = dcp.theta_g*20.;
+            Om0_min = std::max(dcp.theta_g/10., dcp.w2-dcp.eps+1.);
+            
+            dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-2] + Om0_min;
+            dcp.w2/=dcp.Om0;//for thermic particles Om0
+                        //is not well defined so we have to set up things in terms of Om2
+                        //rather than w2
+            dcp.wmin = dcp.Ommin/dcp.Om0;
+        }
+        
     }
     else if(is_thermic_g)//only g
     {
         Om0_max = dcp.theta_g*20.;
-        Om0_min = dcp.theta_g/10.;
+        Om0_min = std::max(dcp.theta_g/10., dcp.w2-dcp.eps+1.);
         
-        dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-1];
+//         std::cout << Om0_min << " " << dcp.theta_g/10. << " " << dcp.w2-dcp.eps+1. << "\n";
+        
+        dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-1] + Om0_min;
         dcp.w2/=dcp.Om0;//for thermic particles Om0
                         //is not well defined so we have to set up things in terms of Om2
                         //rather than w2
+                                
         dcp.wmin = dcp.Ommin/dcp.Om0;
     }
 
@@ -243,14 +240,17 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         Normalization /= replfunc;
         Norm_cs /= replfunc;
     }
-    else if(is_thermic_g)//only g
+    
+    if(is_thermic_g)
     {
         double x0 = dcp.Om0/dcp.theta_g;
             
-        double replfunc = Planckian(x0)/N_Planckian(dcp.theta_g);//Planckian 
-                                            //normalized to the number of particles
+        double replfunc = Planckian(x0);//Planckian 
+        replfunc /= I4_Planckian(dcp.theta_g); //normalized to the number of particles
         replfunc /= DiracDeltaNormalization(dcp.Om0);//removes the dirac delta stuff
-        
+        replfunc *= dcp.Om0*dcp.Om0; //Reintroduce the Om0 factored out by the 
+                                     //Lightman normalization
+                                     
         Normalization /= replfunc;
         Norm_cs /= replfunc;
     }
@@ -262,7 +262,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         mess << "Normalization is wrong\n"
         << "Normalization = " << 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2)
         << "\nPlanck stuff = " << Planckian(dcp.Om0/dcp.theta_g) << "  " 
-                               << N_Planckian(dcp.theta_g) << "  "
+                               << I4_Planckian(dcp.theta_g) << "  "
                                << DiracDeltaNormalization(dcp.Om0)
         << "\nMaxJutt stuff = " << MaxwellJuttner(dcp.p_mom, dcp.theta_e) << "  "
                                 << DiracDeltaNormalization(dcp.p_mom);
@@ -287,6 +287,11 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
 //----------------------------------------------------------------------------------------
 bool DCintegrand::set_constellation(const double xx[])
 {
+    if(fabs(Om0_max-Om0_min)<1.e-14 && is_thermic_g)
+    {
+        mu_02_max = mu_02_min = 16;
+        return false;
+    }
     if(dbg>7)
     {
         for(int i = 0; i<5; i++)
@@ -939,7 +944,9 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
     {
         std::stringstream errormess;
         errormess << "mu_02_max < mu_02_min\n"
-         << std::setprecision(15) << "w2 = " << dcp.w2 << std::endl
+         << std::setprecision(15) 
+         << "w2  = " << dcp.w2 << std::endl
+         << "Om0 = " << dcp.Om0 << std::endl
          << "\t\t\t\t\tphie= " << cst.phie << std::endl
          << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl
          << "  mu_e0_min= " << mu_e0_min << ",\t" 
@@ -953,6 +960,7 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
                   << "mu_02= "     << cst.mu_02 << std::endl;
                   
         printerror(errormess.str());
+        exit(1);
         return true;
     }
 
