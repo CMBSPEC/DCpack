@@ -53,6 +53,11 @@ class runparams
 
 };
 
+void printgreetings();
+void printsetup(runparams &rp);
+
+bool getoptions(int argc, char argv[], runparams &rp);
+
 void printerror(std::string errmsg);
 void printfineline();
 void printthickline();
