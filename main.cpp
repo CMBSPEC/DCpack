@@ -543,13 +543,13 @@ int main(int argc, char *argv[])
     else             of_1phKern << "\n#   Om0     = " << rp.dcpar.Om0;
     of_1phKern << "\n#   wmin    = " << rp.dcpar.wmin
                << (is_thermal_g ? 
-            "\n#\n# 1:Om_2\t\t2:I_4(Om_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
+            "\n#\n# 1:x_2\t\t2:I_4(Om_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
             "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n");
     
     for(int i = 0; i < v_w2.size(); i++)
     {
         of_1phKern << std::fixed << std::setprecision(10)
-                   << (is_thermal_g ? v_w2[i] : v_w2[i]/rp.dcpar.theta_g) << "\t"
+                   << (is_thermal_g ? v_w2[i]/rp.dcpar.theta_g : v_w2[i]) << "\t"
                            //if the photons are thermal we want to plot x_2 rather than w2
                    << std::scientific << v_H_w2[i]
                    << "\t" << v_error[i]
