@@ -56,7 +56,7 @@ class runparams
 void printgreetings();
 void printsetup(runparams &rp);
 
-bool getoptions(int argc, char argv[], runparams &rp);
+bool getoptions(int argc, char*const argv[], runparams& rp);
 
 void printerror(std::string errmsg);
 void printfineline();

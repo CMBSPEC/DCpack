@@ -300,10 +300,10 @@ void printsetup(runparams &rp)
 }
 
 //---------------------------------------------------------------------------------------
-bool getoptions(int argc, char argv[], runparams& rp)
+bool getoptions(int argc, char *const  argv[], runparams &rp)
 {
         int opt;
-    while((opt = getopt(argc, &argv, "d:v:wf:SplVkKbrRsDiZzy:Y:m:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDiZzy:Y:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);

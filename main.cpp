@@ -66,7 +66,7 @@ int main(int argc, char *argv[])
     runparams rp;
     
 //Command line parameters handling
-    if(getoptions(argc, *argv, rp))
+    if(getoptions(argc, argv, rp))
     
 //Greeting message
     if(vrb>0) printgreetings();
