@@ -430,7 +430,7 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                           << "  -v <int>  \tVerbosity level\n"
                           << "  -e \t\tExperimental mode automatically overwrite output file\n"
                           << "  -h \t\tShow this help text and exit\n";
-                return 0;
+                exit(0);
         }
     }
     
