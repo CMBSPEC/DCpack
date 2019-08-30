@@ -35,6 +35,9 @@ class DCintegrand
     //the integrand takes already into account the 2pi factor 
     //from the trivial phi2 integration, and the jacobian.
     double get_integrand();
+    
+    bool set_statistical_factor();
+    double get_statistical_factor();
         
     double get_mu02_min();
     double get_mu02_max();
@@ -72,6 +75,8 @@ class DCintegrand
     
     long double rho, A, B, a, b, c, x, z;
     void set_auxiliaryvariables();
+    
+    double F;
     
     long double alpha_e0, alpha_e1, alpha_e2;
     long double alpha_01, alpha_02, alpha_12;

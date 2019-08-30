@@ -39,6 +39,7 @@ extern bool is_doppler_regime;
 extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_removed;
 extern bool is_thermal_g, is_thermal_e;
 extern bool has_induced_effects;
+extern bool is_inverse_process;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -153,6 +154,14 @@ static int Integrand(const int *ndim, const cubareal xx[],
         printerror("I should not be here");
         exit(1);
     }
+    
+    if(dcint.set_statistical_factor())
+    {
+        std::cerr << "ERROR occurred in dcint.set_statistical_factor\n";
+        return -999;//value used to abort integration in cuba
+    }
+    
+    ff[0] *= dcint.get_statistical_factor();
         
     return 0;
 }
@@ -235,18 +244,15 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
     
     if(is_thermal_e)
     {
-        double replfunc = MaxwellJuttner(dcp.p_mom, dcp.theta_e);
-        replfunc /= DiracDeltaNormalization(dcp.p_mom);
+        double DiracNorm = DiracDeltaNormalization(dcp.p_mom);
         
-        Normalization /= replfunc;
-        Norm_cs /= replfunc;
+        Normalization *= DiracNorm; //remember that Normalization goes in the denominator
+        Norm_cs *= DiracNorm;
     }
     
     if(is_thermal_g)
     {
-        double x0 = dcp.Om0/dcp.theta_g;
-            
-        double replfunc = Planckian(x0);//Planckian 
+        double replfunc = 1.; 
         replfunc /= I4_Planckian(dcp.theta_g); //normalized to the number of particles
         replfunc /= DiracDeltaNormalization(dcp.Om0);//removes the dirac delta stuff
         replfunc *= dcp.Om0*dcp.Om0; //Reintroduce the Om0 factored out by the 
@@ -1353,8 +1359,6 @@ bool DCintegrand::set_integrand_standard_parametrization()
 //phi2 integration.
         integrand = 2.*M_PI * Jacobian * XGOmegas_w1 / Normalization;
         
-        if(has_induced_effects && is_thermal_g) integrand *= 1.+Planckian(w1*dcp.Om0/dcp.theta_g);
-        
         if(integrand < 0.)
         {
             std::stringstream errormess;
@@ -1422,8 +1426,6 @@ bool DCintegrand::set_integrand_standard_parametrization()
     //the integral is already multiplied by 2pi to take into account the trivial 
     //phi2 integration.
         integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
-        
-        if(has_induced_effects && is_thermal_g) integrand *= 1.+Planckian(w1*dcp.Om0/dcp.theta_g);
         
         if(integrand < 0. || integrand != integrand)
         {
@@ -1604,8 +1606,6 @@ bool DCintegrand::set_integrand_w2_soft()
 //phi2 integration.
     integrand = 2.*M_PI * Jacobian * XGOmegas_w2 / Normalization;
     
-    if(has_induced_effects && is_thermal_g) integrand *= 1.+Planckian(w1*dcp.Om0/dcp.theta_g);
-    
     if(integrand < 0. || integrand!=integrand)
     {
         std::stringstream errormess;
@@ -1764,8 +1764,6 @@ bool DCintegrand::set_integrand_conditional_kernel()
 //phi2 integration.
         double temp_integrand = 2.*M_PI * Jacobian * X*G*Omegas / Normalization;
         
-        if(has_induced_effects && is_thermal_g) integrand *= 1.+Planckian(w1*dcp.Om0/dcp.theta_g);
-        
         if(temp_integrand < 0.)
         {
             std::stringstream errormess;
@@ -1849,6 +1847,49 @@ double DCintegrand::get_integrand()
                 
     }
     return integrand;
+}
+
+//---------------------------------------------------------------------------------------
+bool DCintegrand::set_statistical_factor()
+{
+    F = 1.;
+    
+    if(is_inverse_process)
+    {
+        if(!is_thermal_e && !is_thermal_g)
+        {
+            printerror("che ci faccio qui?");
+            return true;
+        }
+        
+        double newE = dcp.eps + dcp.Om0*(1. - dcp.w2 - w1);
+        double newp = sqrt(dcp.eps*dcp.eps - 1.);
+        
+        if(newp <= 0. || newp!=newp)
+        {
+            printerror("newp broken");
+            return true;
+        }
+        
+        F *= MaxwellJuttner(newp, dcp.theta_e);
+        F *= Planckian(w1*dcp.Om0/dcp.theta_g)*Planckian(dcp.w2*dcp.Om0/dcp.theta_g);
+        F *= (1.+Planckian(dcp.Om0/dcp.theta_g));
+    }
+    else
+    {
+        if(is_thermal_e) F *= MaxwellJuttner(dcp.p_mom, dcp.theta_e);
+        if(is_thermal_g) F *= Planckian(dcp.Om0/dcp.theta_g);
+        
+        if(has_induced_effects && is_thermal_g) F*=(1.+Planckian(w1*dcp.Om0/dcp.theta_g));
+    }
+    
+    return false;
+}
+
+//---------------------------------------------------------------------------------------
+double DCintegrand::get_statistical_factor()
+{
+    return F;
 }
 
 //---------------------------------------------------------------------------------------

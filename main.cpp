@@ -46,6 +46,7 @@ bool is_w1_soft_removed = false;
 bool is_thermal_e = false;
 bool is_thermal_g = false;   
 bool has_induced_effects = false;
+bool is_inverse_process = false;
 
 std::vector<SplineSet> DiLogSPL;
 
