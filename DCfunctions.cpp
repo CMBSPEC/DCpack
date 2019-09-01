@@ -237,7 +237,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
             dcp.wmin = dcp.Ommin/dcp.Om0;
             
             Om0_max = dcp.theta_g*20. + dcp.theta_e*10.;
-            Om0_min = std::max(Om0_max, dcp.Ommin);
+            Om0_min = std::min(Om0_max, dcp.Ommin);
             
             dcp.w2 = (Om0_max-Om0_min)/dcp.Om0*xx[ndim-2] + Om0_min/dcp.Om0;            
         }
@@ -250,8 +250,6 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         
         if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2),Om0_max);
             
-//         std::cout << Om0_min << " " << dcp.theta_g/10. << " " << dcp.w2-dcp.eps+1. << "\n";
-        
         dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-1] + Om0_min;
         dcp.w2/=dcp.Om0;//for thermic particles Om0
                         //is not well defined so we have to set up things in terms of Om2
@@ -270,7 +268,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         dcp.wmin = dcp.Ommin/dcp.Om0;
         
         Om0_max = dcp.theta_g*20.;
-        Om0_min = std::max(Om0_max, dcp.Ommin);
+        Om0_min = std::min(Om0_max, dcp.Ommin);
         
         dcp.w2 = (Om0_max-Om0_min)/dcp.Om0*xx[ndim-2] + Om0_min/dcp.Om0;            
     }
@@ -300,8 +298,11 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
     
     if(scatter_out)
     {
-        Normalization *= (2.*dcp.w2*dcp.w2);
-        Norm_cs *= (2.*dcp.w2*dcp.w2);
+//         Normalization *= (2.*dcp.w2*dcp.w2);
+//         Norm_cs *= (2.*dcp.w2*dcp.w2);
+        
+        Normalization *= (2./dcp.w2/dcp.w2);
+        Norm_cs *= (2./dcp.w2/dcp.w2);
     }
     
     if(Normalization!=Normalization)
