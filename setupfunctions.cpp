@@ -146,7 +146,7 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         of_sstr << "_Induc";
     }
     
-    if(has_induced_effects)
+    if(is_inverse_process)
     {
         of_sstr << "_Inverse";
     }

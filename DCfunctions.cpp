@@ -1852,6 +1852,11 @@ double DCintegrand::get_integrand()
 //---------------------------------------------------------------------------------------
 bool DCintegrand::set_statistical_factor()
 {
+    if(integrand == 0.)
+    {
+        F=0;
+        return false;
+    }
     F = 1.;
     
     if(is_inverse_process)
@@ -1881,6 +1886,22 @@ bool DCintegrand::set_statistical_factor()
         if(is_thermal_g) F *= Planckian(dcp.Om0/dcp.theta_g);
         
         if(has_induced_effects && is_thermal_g) F*=(1.+Planckian(w1*dcp.Om0/dcp.theta_g));
+    }
+    
+    if(F!=F || F<0)
+    {
+        std::stringstream mess;
+        
+        mess << "F is " << F << "\n"
+        << "MJ,  Pl(x0), 1+Pl(x1)\n"
+        << MaxwellJuttner(dcp.p_mom, dcp.theta_e) << "\t"
+        << Planckian(dcp.Om0/dcp.theta_g) << "\t"
+        << (1.+Planckian(w1*dcp.Om0/dcp.theta_g)) << "\n"
+        << "details\n"
+        << w1*dcp.Om0/dcp.theta_g << " " << w1 << " " << dcp.Om0 << " " << dcp.theta_g;
+        
+        printerror(mess.str());
+        return true;
     }
     
     return false;
