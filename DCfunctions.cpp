@@ -40,6 +40,7 @@ extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_
 extern bool is_thermal_g, is_thermal_e;
 extern bool has_induced_effects;
 extern bool is_inverse_process;
+extern bool start_at_2w2;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -215,6 +216,8 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         {
             Om0_max = dcp.theta_g*20.;
             Om0_min = std::max(dcp.theta_g/10., dcp.w2-dcp.eps+1.);
+            
+            if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2),Om0_max);
             
             dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-2] + Om0_min;
             dcp.w2/=dcp.Om0;//for thermic particles Om0

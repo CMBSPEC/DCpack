@@ -19,6 +19,7 @@ extern bool remove_radiative_corrections, add_radiative_corrections, is_w1_soft_
 extern bool is_thermal_g, is_thermal_e;
 extern bool has_induced_effects;
 extern bool is_inverse_process;
+extern bool start_at_2w2;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -149,6 +150,11 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     if(is_inverse_process)
     {
         of_sstr << "_Inverse";
+    }
+    
+    if(start_at_2w2)
+    {
+        of_sstr << "_2w2";
     }
     
     if(remove_radiative_corrections)
@@ -309,7 +315,7 @@ void printsetup(runparams &rp)
 bool getoptions(int argc, char *const  argv[], runparams &rp)
 {
         int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDicZzy:Y:m:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDicHZzy:Y:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -388,6 +394,10 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                 is_inverse_process = true;
                 break;
                 
+            case 'H':
+                start_at_2w2 = true;
+                break;
+                
             case 'm':
                 n_moment_energy = atoi(optarg);
                 break;
@@ -426,6 +436,8 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                           << "  -K \t\tUse Conditional Kernel mue0 approach\n"
                           << "  -D \t\tUse Doppler regime approximated expression\n"
                           << "  -i \t\tConsider induced effects\n"
+                          << "  -c \t\tCalculates inverse process\n"
+                          << "  -H \t\tStart Om0 integration at 2xOm2\n"
                           << "  -r \t\tRemove radiative correction divergence\n"
                           << "  -R \t\tAdd full radiative corrections\n"
                           << "  -s \t\tRemove soft w1 divergence\n"
