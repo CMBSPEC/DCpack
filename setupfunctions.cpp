@@ -20,6 +20,7 @@ extern bool is_thermal_g, is_thermal_e;
 extern bool has_induced_effects;
 extern bool is_inverse_process;
 extern bool start_at_2w2;
+extern bool scatter_out;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -155,6 +156,11 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     if(start_at_2w2)
     {
         of_sstr << "_2w2";
+    }
+    
+    if(scatter_out)
+    {
+        of_sstr << "_Scatter";
     }
     
     if(remove_radiative_corrections)
@@ -315,7 +321,7 @@ void printsetup(runparams &rp)
 bool getoptions(int argc, char *const  argv[], runparams &rp)
 {
         int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDicHZzy:Y:m:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDicHaZzy:Y:m:o:t:eh")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -398,6 +404,10 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                 start_at_2w2 = true;
                 break;
                 
+            case 'a':
+                scatter_out = true;
+                break;
+                
             case 'm':
                 n_moment_energy = atoi(optarg);
                 break;
@@ -436,8 +446,9 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                           << "  -K \t\tUse Conditional Kernel mue0 approach\n"
                           << "  -D \t\tUse Doppler regime approximated expression\n"
                           << "  -i \t\tConsider induced effects\n"
-                          << "  -c \t\tCalculates inverse process\n"
+                          << "  -c \t\tCalculate inverse process\n"
                           << "  -H \t\tStart Om0 integration at 2xOm2\n"
+                          << "  -a \t\tScAtter out of phase space\n"
                           << "  -r \t\tRemove radiative correction divergence\n"
                           << "  -R \t\tAdd full radiative corrections\n"
                           << "  -s \t\tRemove soft w1 divergence\n"

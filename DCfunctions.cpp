@@ -41,6 +41,7 @@ extern bool is_thermal_g, is_thermal_e;
 extern bool has_induced_effects;
 extern bool is_inverse_process;
 extern bool start_at_2w2;
+extern bool scatter_out;
 
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
@@ -212,10 +213,10 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         dcp.eps= sqrt(dcp.p_mom*dcp.p_mom +1.);
         dcp.beta= dcp.p_mom/dcp.eps;
 
-        if(is_thermal_g)//both
+        if(is_thermal_g && !scatter_out)//both
         {
             Om0_max = dcp.theta_g*20.;
-            Om0_min = std::max(dcp.theta_g/10., dcp.w2-dcp.eps+1.);
+            Om0_min = std::max(Om0_max, dcp.w2-dcp.eps+1.);
             
             if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2),Om0_max);
             
@@ -225,13 +226,30 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
                         //rather than w2
             dcp.wmin = dcp.Ommin/dcp.Om0;
         }
+        else if(is_thermal_g)
+        {
+//In this case w2 takes the role of Om0 and vice versa.
+//We start swapping them, and then we integrate over the "new" w2.
+//Om0_min and max become placeholder for w2 min and max.
+//All this is equivalent to having e+g2 -> e+g1+g0 and integrate over g0.
+            
+            dcp.Om0 = dcp.w2; // remember that w2 is actually Om2 for now.
+            dcp.wmin = dcp.Ommin/dcp.Om0;
+            
+            Om0_max = dcp.theta_g*20. + dcp.theta_e*10.;
+            Om0_min = std::max(Om0_max, dcp.Ommin);
+            
+            dcp.w2 = (Om0_max-Om0_min)/dcp.Om0*xx[ndim-2] + Om0_min/dcp.Om0;            
+        }
         
     }
-    else if(is_thermal_g)//only g
+    else if(is_thermal_g && !scatter_out)//only g
     {
         Om0_max = dcp.theta_g*20.;
-        Om0_min = std::max(dcp.theta_g/10., dcp.w2-dcp.eps+1.);
+        Om0_min = std::max(Om0_max, dcp.w2-dcp.eps+1.);
         
+        if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2),Om0_max);
+            
 //         std::cout << Om0_min << " " << dcp.theta_g/10. << " " << dcp.w2-dcp.eps+1. << "\n";
         
         dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-1] + Om0_min;
@@ -240,6 +258,21 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
                         //rather than w2
                                 
         dcp.wmin = dcp.Ommin/dcp.Om0;
+    }
+    else if(is_thermal_g)
+    {
+//In this case w2 takes the role of Om0 and vice versa.
+//We start swapping them, and then we integrate over the "new" w2.
+//Om0_min and max become placeholder for w2 min and max.
+//All this is equivalent to having e+g2 -> e+g1+g0 and integrate over g0.
+        
+        dcp.Om0 = dcp.w2; // remember that w2 is actually Om2 for now.
+        dcp.wmin = dcp.Ommin/dcp.Om0;
+        
+        Om0_max = dcp.theta_g*20.;
+        Om0_min = std::max(Om0_max, dcp.Ommin);
+        
+        dcp.w2 = (Om0_max-Om0_min)/dcp.Om0*xx[ndim-2] + Om0_min/dcp.Om0;            
     }
 
     Normalization = 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
@@ -263,6 +296,12 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
                                      
         Normalization /= replfunc;
         Norm_cs /= replfunc;
+    }
+    
+    if(scatter_out)
+    {
+        Normalization *= (2.*dcp.w2*dcp.w2);
+        Norm_cs *= (2.*dcp.w2*dcp.w2);
     }
     
     if(Normalization!=Normalization)
