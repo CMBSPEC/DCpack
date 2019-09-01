@@ -216,7 +216,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         if(is_thermal_g && !scatter_out)//both
         {
             Om0_max = dcp.theta_g*20.;
-            Om0_min = std::max(Om0_max, dcp.w2-dcp.eps+1.);
+            Om0_min = std::max(dcp.theta_g/10, dcp.w2-dcp.eps+1.);
             
             if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2),Om0_max);
             
@@ -246,7 +246,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
     else if(is_thermal_g && !scatter_out)//only g
     {
         Om0_max = dcp.theta_g*20.;
-        Om0_min = std::max(Om0_max, dcp.w2-dcp.eps+1.);
+        Om0_min = std::max(dcp.theta_g/10 , dcp.w2-dcp.eps+1.);
         
         if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2),Om0_max);
             
