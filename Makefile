@@ -3,8 +3,8 @@ CC      = g++
 CFLAGS  = -std=c++11 -O3
 
 LIBPATH = $(BOOSTPATH) $(CUBAPATH)
-BOOSTPATH = -I/usr/local/lib/boost_1_68_0/
-CUBAPATH = -I/usr/local/lib/Cuba-4.2/ -L/usr/local/lib/Cuba-4.2/ -lcuba
+BOOSTPATH = -I/usr/local/lib/boost_1_68_0/ -I/nvme/aravenni/lib/boost_1_68_0/ 
+CUBAPATH = -I/usr/local/lib/Cuba-4.2/ -L/usr/local/lib/Cuba-4.2/ -I/nvme/aravenni/lib/Cuba-4.2 -L/nvme/aravenni/lib/Cuba-4.2 -lcuba
 
 OPENMP  = -fopenmp
 
