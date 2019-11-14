@@ -321,7 +321,7 @@ int main(int argc, char *argv[])
                                 << "\n#   beta    = " << rp.dcpar.beta;
     if(is_thermal_g) of_1phKern << "\n#   theta_g = " << rp.dcpar.theta_g;
     else             of_1phKern << "\n#   Om0     = " << rp.dcpar.Om0;
-    of_1phKern << "\n#   wmin    = " << rp.dcpar.wmin
+    of_1phKern << "\n#   wmin    = " << rp.dcpar.wmin << ", Om_min = " << rp.dcpar.Ommin
                << (is_thermal_g ? 
             "\n#\n# 1:x_2\t\t2:I_4(Om_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
             "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n");
