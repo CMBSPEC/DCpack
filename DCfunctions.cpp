@@ -49,6 +49,7 @@ extern int Y00n0, Yn000;
 
 extern std::vector<SplineSet> DiLogSPL;
 
+extern int label_photons;
 
 #if REALSIZE == 16
 #include "cubaq.h"
@@ -215,10 +216,10 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
 
         if(is_thermal_g && !scatter_out)//both
         {
-            Om0_max = dcp.theta_g*20.;
-            Om0_min = std::max(dcp.theta_g/10, dcp.w2-dcp.eps+1.);
+            Om0_min = dcp.w2 +dcp.Ommin +1. -dcp.eps;
+            Om0_max = std::max(dcp.theta_g*20. + dcp.theta_e*10., Om0_min);
             
-            if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2),Om0_max);
+//             if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2 + dcp.Ommin), Om0_max);
             
             dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-2] + Om0_min;
             dcp.w2/=dcp.Om0;//for thermic particles Om0
@@ -236,7 +237,7 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
             dcp.Om0 = dcp.w2; // remember that w2 is actually Om2 for now.
             dcp.wmin = dcp.Ommin/dcp.Om0;
             
-            Om0_max = dcp.theta_g*20. + dcp.theta_e*10.;
+            Om0_max = dcp.Om0 +dcp.eps -dcp.Ommin -1.;
             Om0_min = std::min(Om0_max, dcp.Ommin);
             
             dcp.w2 = (Om0_max-Om0_min)/dcp.Om0*xx[ndim-2] + Om0_min/dcp.Om0;            
@@ -245,10 +246,10 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
     }
     else if(is_thermal_g && !scatter_out)//only g
     {
-        Om0_max = dcp.theta_g*20.;
-        Om0_min = std::max(dcp.theta_g/10 , dcp.w2-dcp.eps+1.);
+        Om0_min = dcp.w2 +dcp.Ommin +1. -dcp.eps;
+        Om0_max = std::max(dcp.theta_g*20., Om0_min);
         
-        if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2),Om0_max);
+//         if(start_at_2w2) Om0_min = std::min(std::max(Om0_min, dcp.w2 + dcp.Ommin),Om0_max);
             
         dcp.Om0 = (Om0_max-Om0_min)*xx[ndim-1] + Om0_min;
         dcp.w2/=dcp.Om0;//for thermic particles Om0
@@ -267,11 +268,13 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         dcp.Om0 = dcp.w2; // remember that w2 is actually Om2 for now.
         dcp.wmin = dcp.Ommin/dcp.Om0;
         
-        Om0_max = dcp.theta_g*20.;
+        Om0_max = dcp.Om0 +dcp.eps -dcp.Ommin -1.;
         Om0_min = std::min(Om0_max, dcp.Ommin);
         
         dcp.w2 = (Om0_max-Om0_min)/dcp.Om0*xx[ndim-2] + Om0_min/dcp.Om0;            
     }
+    
+    if(label_photons==1) dcp.wmin = dcp.w2;
 
     Normalization = 2048.*M_PI*M_PI*M_PI*dcp.Om0/(9.*dcp.w2);
     Norm_cs = 128.*M_PI*dcp.Om0*dcp.eps/(9.*dcp.w2*dcp.w2);
@@ -298,11 +301,11 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
     
     if(scatter_out)
     {
-//         Normalization *= (2.*dcp.w2*dcp.w2);
-//         Norm_cs *= (2.*dcp.w2*dcp.w2);
+        Normalization *= (2.*dcp.w2);
+        Norm_cs *= (2.*dcp.w2);
         
-        Normalization *= (2./dcp.w2/dcp.w2);
-        Norm_cs *= (2./dcp.w2/dcp.w2);
+//         Normalization *= (2./dcp.w2/dcp.w2);
+//         Norm_cs *= (2./dcp.w2/dcp.w2);
     }
     
     if(Normalization!=Normalization)
@@ -320,9 +323,6 @@ DCintegrand::DCintegrand(void *userdata, short ndim, const double xx[])
         
         exit(1);
     }
-        
-        
-    
     
 //w1 is not only bounded from below: it must also not exceed the total energy 
 //of the initial system.
@@ -851,10 +851,10 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
             
             if( Disc2 < a*b*a*b/4. )
             {
-                mu_m =   (-a*b - sqrt(Disc2))/(b*b + c*c) 
-                        + std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/100.));
-                mu_p =   (-a*b + sqrt(Disc2))/(b*b + c*c) 
-                        - std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/100.));
+                mu_m =   (-a*b - sqrt(Disc2))/(b*b + c*c) ;
+//                         + std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/100.));
+                mu_p =   (-a*b + sqrt(Disc2))/(b*b + c*c) ;
+//                         - std::min(DC_FUN_W1_CORRECTION, (double)(sqrt(Disc2)/(b*b + c*c)/100.));
             }
             else
             {
@@ -1010,6 +1010,13 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
                   << "mu_02= "     << cst.mu_02 << std::endl;
                   
         printerror(errormess.str());
+        
+        if(label_photons==1)
+        {
+            mu_02_min = mu_02_max = 16;
+            return false;
+        }
+        
         exit(1);
         return true;
     }
@@ -1378,6 +1385,17 @@ bool DCintegrand::set_integrand_standard_parametrization()
         std::cout << "w1 = " << w1 << std::endl;
     }
     
+    if(label_photons==1 && dcp.w2>w1)
+    {
+        integrand = 0.;
+        return false;
+    }
+    else if(label_photons==2 && dcp.w2<w1)
+    {
+        integrand = 0.;
+        return false;
+    }
+    
 //if the heaviside theta is set to false we can just save 0. and avoid useless
 //computations.
     if(!theta_H)
@@ -1498,7 +1516,7 @@ bool DCintegrand::set_integrand_standard_parametrization()
             printerror(errormess.str());
                     
             return true;
-        }
+        }        
     
         if(remove_radiative_corrections || add_radiative_corrections)
         {
@@ -1911,7 +1929,7 @@ bool DCintegrand::set_statistical_factor()
         }
         
         double newE = dcp.eps + dcp.Om0*(1. - dcp.w2 - w1);
-        double newp = sqrt(dcp.eps*dcp.eps - 1.);
+        double newp = sqrt(newE*newE - 1.);
         
         if(newp <= 0. || newp!=newp)
         {
@@ -1928,7 +1946,12 @@ bool DCintegrand::set_statistical_factor()
         if(is_thermal_e) F *= MaxwellJuttner(dcp.p_mom, dcp.theta_e);
         if(is_thermal_g) F *= Planckian(dcp.Om0/dcp.theta_g);
         
-        if(has_induced_effects && is_thermal_g) F*=(1.+Planckian(w1*dcp.Om0/dcp.theta_g));
+        if(has_induced_effects && is_thermal_g) 
+        {
+            F*=(1.+Planckian(w1*dcp.Om0/dcp.theta_g));
+            
+            if(scatter_out) F*=(1.+Planckian(dcp.w2*dcp.Om0/dcp.theta_g));
+        }
     }
     
     if(F!=F || F<0)
@@ -1947,6 +1970,38 @@ bool DCintegrand::set_statistical_factor()
         return true;
     }
     
+            
+    if(integrand*F>2.4e5 && false)
+    {
+        std::stringstream errormess;
+        
+        errormess << "integrand is too big:" << integrand*F << "\n";
+        
+        errormess << std::setprecision(15) << "w2= " << dcp.w2 << ", Om0= " << dcp.Om0
+                << "\nJacobian= " << Jacobian
+                << ",\tX= " << X
+                << ",\tG= " << G
+                << ",\tOmegas= " << Omegas << std::endl;
+    
+        errormess << "\t\t\t\t\tphie= " << cst.phie << std::endl;
+        errormess << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl;
+        errormess << "  mu_e0_min= " << mu_e0_min << ",\t" 
+                << "mu_e0_max= " << mu_e0_max << ",\t"
+                << "mu_e0= "     << cst.mu_e0 << std::endl;
+        errormess << "  mu_01_min= " << mu_01_min << ",\t" 
+                << "mu_01_max= " << mu_01_max << ",\t"
+                << "mu_01= "     << cst.mu_01 << std::endl;
+        errormess << "  mu_02_min= " << mu_02_min << ",\t" 
+                << "mu_02_max= " << mu_02_max << ",\t"
+                << "mu_02= "     << cst.mu_02 << std::endl;
+        errormess << "w1= " << w1 << std::endl;      
+        
+        printerror(errormess.str());
+                
+        //return true;
+    }
+
+
     return false;
 }
 

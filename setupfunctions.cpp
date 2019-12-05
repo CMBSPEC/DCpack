@@ -22,6 +22,8 @@ extern bool is_inverse_process;
 extern bool start_at_2w2;
 extern bool scatter_out;
 
+extern int label_photons;
+
 extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 
 extern int Y00n0, Yn000;
@@ -200,6 +202,15 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
         of_sstr << "_ZoomLeft";
     }
     
+    if(label_photons==1)
+    {
+        of_sstr << "_LabelLow";
+    }
+    else if(label_photons==2)
+    {
+        of_sstr << "_LabelHigh";
+    }
+    
     of_sstr << ".dat";
 
 //If a file with the same name already exists the program stops
@@ -321,7 +332,7 @@ void printsetup(runparams &rp)
 bool getoptions(int argc, char *const  argv[], runparams &rp)
 {
         int opt;
-    while((opt = getopt(argc, argv, "d:v:wf:SplVkKbrRsDicHaZzy:Y:m:o:t:eh")) != -1) {
+    while((opt = getopt(argc, argv, "abcd:Def:hHikKlL:m:o:prRsSt:v:Vwy:Y:Zz")) != -1) {
         switch(opt){
             case 'd': //debugging option.
                 dbg = atoi(optarg);
@@ -408,6 +419,10 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                 scatter_out = true;
                 break;
                 
+            case 'L':
+                label_photons = atoi(optarg);
+                break;
+
             case 'm':
                 n_moment_energy = atoi(optarg);
                 break;
@@ -454,6 +469,7 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                           << "  -s \t\tRemove soft w1 divergence\n"
                           << "  -Z \t\tZooms around Om_min\n"
                           << "  -z \t\tZoom restricted to the left of Om_min\n"
+                          << "  -L <int>  \tLabel photons, 1 -> low, 2 -> high\n"
                           << "  -m <int>  \tCalculate n-th energy moment (not normalized)\n"
                           << "  -o <int>  \tCalculate n-th mu01 moment (not normalized)\n"
                           << "  -t <int>  \tCalculate n-th mu02 moment (not normalized)\n"

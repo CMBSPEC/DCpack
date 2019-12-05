@@ -32,6 +32,8 @@ int n_moment_mu02 = 0;
 int Y00n0 = 0;
 int Yn000 = 0;
 
+int label_photons = 0;
+
 bool is_suave = false;
 bool is_vegas = false;
 bool is_bruteforce = false;
@@ -168,7 +170,10 @@ int main(int argc, char *argv[])
             rp.num_points = 100;
             rp.iterations = 1;
         }
-                        
+            
+        if(label_photons==1) w2_max= std::min(w2_max, 
+                                              (1.+(rp.dcpar.eps-1.)/rp.dcpar.Om0)/2.);
+        
         if(vrb>0)
         {
             std::cout << "w_crit = " << w_crit
