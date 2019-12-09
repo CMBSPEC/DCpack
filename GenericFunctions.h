@@ -59,7 +59,25 @@ void replace_3_variables(double &x0_old, double &x1_old, double &x2_old,
 //----------------------------------------------------------------------------------------
 double fabsA_times_signB(double A, double B);
 
-//----------------------------------------------------------------------------------------
+
+//========================================================================================
+// FILE HANDLING
+//========================================================================================
+std::string remove_extension(const std::string& filename);
+
+//Based on original code by J. Chluba
+bool check_if_dir_exists(std::string test_dir);
+void create_directory_if_it_does_not_exist(std::string dir, bool vrb);
+void change_to_executable(std::string fname);
+
+
+//========================================================================================
+// OUTPUT FORMATTING
+//========================================================================================
+void printerror(std::string errmsg);
+void printfineline();
+void printthickline();
+
 
 //========================================================================================
 // PARTICLE DISTRIBUTIONS
@@ -68,6 +86,7 @@ double Planckian(double x_gamma);
 double MaxwellJuttner(double p_e, double theta_e);
 double DiracDeltaNormalization(double generic_moment);
 double I4_Planckian(double theta_g);
+
 
 //========================================================================================
 // INTERPOLATION

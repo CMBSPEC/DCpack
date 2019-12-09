@@ -71,11 +71,4 @@ void print_graceful_exit();
 
 bool getoptions(int argc, char*const argv[], runparams& rp);
 
-void printerror(std::string errmsg);
-void printfineline();
-void printthickline();
-
-std::string remove_extension(const std::string& filename);
-
-
 #endif

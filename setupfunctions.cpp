@@ -301,12 +301,16 @@ bool runparams::read_input()
 //---------------------------------------------------------------------------------------
 bool runparams::parser_standard(std::vector<std::string> valid_lines)
 {
-    bool has_eps = parser_read(valid_lines, "epsilon", dcpar.eps);
-    bool has_beta = parser_read(valid_lines, "beta", dcpar.beta);
-    bool has_p = parser_read(valid_lines, "p_momentum", dcpar.p_mom);
-    bool has_Te = parser_read(valid_lines, "Te_in_K", dcpar.theta_e);
-    bool has_ze = parser_read(valid_lines, "z_for_e", dcpar.theta_e);
-    bool has_thetae = parser_read(valid_lines, "theta_e", dcpar.theta_e);
+    bool print_line= false;
+    
+    double a;
+    
+    bool has_eps = parser_read(valid_lines, "epsilon", a, print_line);
+    bool has_beta = parser_read(valid_lines, "beta", dcpar.beta, print_line);
+    bool has_p = parser_read(valid_lines, "p_momentum", dcpar.p_mom, print_line);
+    bool has_Te = parser_read(valid_lines, "Te_in_K", dcpar.theta_e, print_line);
+    bool has_ze = parser_read(valid_lines, "z_for_e", dcpar.theta_e, print_line);
+    bool has_thetae = parser_read(valid_lines, "theta_e", dcpar.theta_e, print_line);
     
     int check= has_eps + has_beta + has_p + has_Te + has_ze + has_thetae;
     if(check==0)
@@ -343,10 +347,10 @@ bool runparams::parser_standard(std::vector<std::string> valid_lines)
         is_thermal_e = true;
     }
     
-    bool has_Om0 = parser_read(valid_lines, "omega0", dcpar.Om0);
-    bool has_zg = parser_read(valid_lines, "z_for_g", dcpar.theta_g);
-    bool has_thetag = parser_read(valid_lines, "theta_g", dcpar.theta_g);
-    bool has_Tg = parser_read(valid_lines, "Tg_in_K", dcpar.theta_g);
+    bool has_Om0 = parser_read(valid_lines, "omega0", dcpar.Om0, print_line);
+    bool has_zg = parser_read(valid_lines, "z_for_g", dcpar.theta_g, print_line);
+    bool has_thetag = parser_read(valid_lines, "theta_g", dcpar.theta_g, print_line);
+    bool has_Tg = parser_read(valid_lines, "Tg_in_K", dcpar.theta_g, print_line);
     
     check= has_Om0 + has_zg + has_Tg;
     if(check==0)
@@ -370,10 +374,10 @@ bool runparams::parser_standard(std::vector<std::string> valid_lines)
         is_thermal_g = true;
     }
     
-    if(!parser_read(valid_lines, "w2", dcpar.w2)) return true;
+    if(!parser_read(valid_lines, "w2", dcpar.w2, print_line)) return true;
     
-    bool has_Ommin = parser_read(valid_lines, "Ommin", dcpar.Ommin);
-    bool has_wmin = parser_read(valid_lines, "wmin", dcpar.wmin);
+    bool has_Ommin = parser_read(valid_lines, "Ommin", dcpar.Ommin, print_line);
+    bool has_wmin = parser_read(valid_lines, "wmin", dcpar.wmin, print_line);
 
     check= has_Ommin + has_wmin;
     if(check==0)
