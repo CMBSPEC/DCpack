@@ -67,9 +67,13 @@ std::string remove_extension(const std::string& filename);
 
 //Based on original code by J. Chluba
 bool check_if_dir_exists(std::string test_dir);
-void create_directory_if_it_does_not_exist(std::string dir, bool vrb);
+void create_dir_if_doesnt_exist(std::string dir, bool vrb);
 void change_to_executable(std::string fname);
 
+//========================================================================================
+// STRING FORMATTING
+//========================================================================================
+std::string itoa_with_padding(int i, int lenght, char pad = '0');
 
 //========================================================================================
 // OUTPUT FORMATTING

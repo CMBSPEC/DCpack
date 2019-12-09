@@ -58,6 +58,9 @@ int main(int argc, char *argv[])
 //Greeting message
     if(vrb>0) printgreetings();
     
+//read_input
+    if(rp.read_input()) exit_failure();
+    
 //Calculations
     if(mode=="generate-scripts")
     {

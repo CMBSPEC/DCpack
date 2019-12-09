@@ -35,12 +35,6 @@ extern std::string mode;
 //---------------------------------------------------------------------------------------
 bool runparams::preparefiles(std::ofstream & of_1phKern)
 {
-    if(read_input())
-    {
-        printerror("in runparams::preparefiles");
-        return true;
-    }
-    
 //Create output file.
 //Its name is the same as the input file prepended by OUTPUT_
     f_name = remove_extension(f_name);
@@ -303,9 +297,7 @@ bool runparams::parser_standard(std::vector<std::string> valid_lines)
 {
     bool print_line= false;
     
-    double a;
-    
-    bool has_eps = parser_read(valid_lines, "epsilon", a, print_line);
+    bool has_eps = parser_read(valid_lines, "epsilon", dcpar.eps, print_line);
     bool has_beta = parser_read(valid_lines, "beta", dcpar.beta, print_line);
     bool has_p = parser_read(valid_lines, "p_momentum", dcpar.p_mom, print_line);
     bool has_Te = parser_read(valid_lines, "Te_in_K", dcpar.theta_e, print_line);
@@ -313,6 +305,7 @@ bool runparams::parser_standard(std::vector<std::string> valid_lines)
     bool has_thetae = parser_read(valid_lines, "theta_e", dcpar.theta_e, print_line);
     
     int check= has_eps + has_beta + has_p + has_Te + has_ze + has_thetae;
+    
     if(check==0)
     {
         printerror("in runparams::parser_standard: electron energy not specified");
@@ -421,6 +414,15 @@ bool runparams::parser_standard(std::vector<std::string> valid_lines)
 //----------------------------------------------------------------------------------------
 bool runparams::parser_generate_scripts(std::vector<std::string> valid_lines)
 {
+    if(!parser_read(valid_lines, "p_min", p_min)) return true;
+    if(!parser_read(valid_lines, "p_max", p_max)) return true;
+    if(!parser_read(valid_lines, "om0_min", om0_min)) return true;
+    if(!parser_read(valid_lines, "om0_max", om0_max)) return true;
+    if(!parser_read(valid_lines, "num_p", num_p)) return true;
+    if(!parser_read(valid_lines, "num_om0", num_Om0)) return true;
+    if(!parser_read(valid_lines, "wmin", dcpar.wmin)) return true;
+    
+    return false;
 }
 
 //----------------------------------------------------------------------------------------

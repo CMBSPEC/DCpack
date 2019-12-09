@@ -632,6 +632,17 @@ void printthickline()
 
 
 //========================================================================================
+// STRING FORMATTING
+//========================================================================================
+std::string itoa_with_padding(int i, int lenght, char pad)
+{
+    std::stringstream ss;
+    ss << std::setw(lenght) << std::setfill(pad) << i;
+    return ss.str();
+}
+
+
+//========================================================================================
 // FILE HANDLING
 //========================================================================================
 
@@ -649,7 +660,7 @@ bool check_if_dir_exists(std::string test_dir)
 
 //----------------------------------------------------------------------------------------
 //Based on original code by J. Chluba
-void create_directory_if_it_does_not_exist(std::string dir, bool vrb)
+void create_dir_if_doesnt_exist(std::string dir, bool vrb)
 {
     if(check_if_dir_exists(dir)) return;
     else
