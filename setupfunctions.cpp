@@ -9,6 +9,7 @@
 #include <iomanip>
 
 #include "setupfunctions.h"
+#include "parser.h"
 
 extern bool is_singlew2, is_log_w, do_zoom, do_zoom_l;
 
@@ -29,28 +30,16 @@ extern int n_moment_energy, n_moment_mu01, n_moment_mu02;
 extern int Y00n0, Yn000;
 extern std::vector<SplineSet> DiLogSPL;
 
+extern std::string mode;
+
 //---------------------------------------------------------------------------------------
-bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern)
+bool runparams::preparefiles(std::ofstream & of_1phKern)
 {
-//if we are reading the parameters from file, we do it now
-    if(is_parsefile)
+    if(read_input())
     {
-//Open the input file
-        if_runpars.open(f_name.c_str());
-        if (!if_runpars.is_open())
-        {
-            printerror("unable to open input file");
-            return true;
-        }
-    
-//Read the input file and initialize runpar variables
-        if (parserplaceholder(if_runpars))
-        {
-//            printerror("unable to open input file");
-            return true;
-        }
+        printerror("in runparams::preparefiles");
+        return true;
     }
-    else if(vrb>1) std::cout << "No input file. The parameters will be set to the defaul values\n";
     
 //Create output file.
 //Its name is the same as the input file prepended by OUTPUT_
@@ -263,7 +252,179 @@ bool runparams::preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phK
     return false;
 }
 
+//----------------------------------------------------------------------------------------
+bool runparams::read_input()
+{
+    //if we are reading the parameters from file, we do it now
+    if(!is_parsefile)
+    {
+        if(vrb>1) std::cout << "No input file. The parameters will be set to the defaul values\n";
+        return false;
+    }
+
+    std::vector<std::string> valid_lines;
+    
+    if(parser_read_file(f_name, valid_lines))
+    {
+        printerror("in parser_read file");
+        return true;
+    }
+            
+    if(mode=="generate-scripts")
+    {
+        if(parser_generate_scripts(valid_lines))
+        {
+            printerror("in parser_generate_scripts");
+            return true;
+        }
+    }
+    else if(mode=="multithread-split")
+    {
+        if(parser_multithread_split(valid_lines))
+        {
+            printerror("in parser_multithread_split");
+            return true;
+        }
+    }
+    else
+    {
+        if(parser_standard(valid_lines))
+        {
+            printerror("in parser_standard");
+            return true;
+        }
+    }
+    
+    return false;
+}
+
 //---------------------------------------------------------------------------------------
+bool runparams::parser_standard(std::vector<std::string> valid_lines)
+{
+    bool has_eps = parser_read(valid_lines, "epsilon", dcpar.eps);
+    bool has_beta = parser_read(valid_lines, "beta", dcpar.beta);
+    bool has_p = parser_read(valid_lines, "p_momentum", dcpar.p_mom);
+    bool has_Te = parser_read(valid_lines, "Te_in_K", dcpar.theta_e);
+    bool has_ze = parser_read(valid_lines, "z_for_e", dcpar.theta_e);
+    bool has_thetae = parser_read(valid_lines, "theta_e", dcpar.theta_e);
+    
+    int check= has_eps + has_beta + has_p + has_Te + has_ze + has_thetae;
+    if(check==0)
+    {
+        printerror("in runparams::parser_standard: electron energy not specified");
+        return true;
+    }
+    else if(check>1)
+    {
+        printerror("in runparams::parser_standard: conflicting electron energies");
+        return true;
+    }
+    
+    if(has_eps)
+    {
+        dcpar.beta = sqrt(1. - 1./dcpar.eps/dcpar.eps);
+    }
+    else if(has_beta)
+    {
+        dcpar.eps= 1./sqrt(1.-dcpar.beta*dcpar.beta);
+    }
+    else if(has_p)
+    {
+        dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom +1.);
+        dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
+    }
+    else if(has_Te || has_thetae || has_ze)
+    {
+        if(has_ze) dcpar.theta_e = (dcpar.theta_e+1.) * 2.7255 //z to Kelvin
+                                           *8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        if(has_Te) dcpar.theta_e*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        
+        dcpar.p_mom = dcpar.beta = dcpar.eps = nan("");
+        is_thermal_e = true;
+    }
+    
+    bool has_Om0 = parser_read(valid_lines, "omega0", dcpar.Om0);
+    bool has_zg = parser_read(valid_lines, "z_for_g", dcpar.theta_g);
+    bool has_thetag = parser_read(valid_lines, "theta_g", dcpar.theta_g);
+    bool has_Tg = parser_read(valid_lines, "Tg_in_K", dcpar.theta_g);
+    
+    check= has_Om0 + has_zg + has_Tg;
+    if(check==0)
+    {
+        printerror("in runparams::parser_standard: photon energy not specified");
+        return true;
+    }
+    else if(check>1)
+    {
+        printerror("in runparams::parser_standard: conflicting photon energies");
+        return true;
+    }
+    
+    if(has_Tg || has_thetag || has_zg)
+    {
+        if(has_zg) dcpar.theta_g = (dcpar.theta_g+1.) * 2.7255 //z to Kelvin
+                                           *8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        if(has_thetag) dcpar.theta_g*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
+        
+        dcpar.Om0 = nan("");
+        is_thermal_g = true;
+    }
+    
+    if(!parser_read(valid_lines, "w2", dcpar.w2)) return true;
+    
+    bool has_Ommin = parser_read(valid_lines, "Ommin", dcpar.Ommin);
+    bool has_wmin = parser_read(valid_lines, "wmin", dcpar.wmin);
+
+    check= has_Ommin + has_wmin;
+    if(check==0)
+    {
+        printerror("in runparams::parser_standard: photon minimal energy not specified");
+        return true;
+    }
+    else if(check>1)
+    {
+        printerror("in runparams::parser_standard: conflicting photon minimal energies");
+        return true;
+    }
+    
+    if(has_Ommin && is_thermal_g) dcpar.wmin = nan("");
+    else if(has_Ommin)
+    {
+        dcpar.wmin /= dcpar.Om0;
+        dcpar.Ommin = nan("");
+    }
+    
+    if(!parser_read(valid_lines, "sampling_points", num_points)) return true;
+    if(!parser_read(valid_lines, "iterations", iterations)) return true;
+    if(!parser_read(valid_lines, "shy", shy)) return true;
+    
+    if(vrb>1)
+    {
+        std::cout << "The parameters will be read from file\n";
+        std::cout << std::setprecision(15);
+        std::cout << " -eps has been set to "    << dcpar.eps  << std::endl;
+        std::cout << " -beta has been set to "   << dcpar.beta << std::endl;
+        std::cout << " -p has been set to "   << dcpar.p_mom << std::endl;
+        std::cout << " -omega0 has been set to " << dcpar.Om0 << std::endl;
+        std::cout << " -w2 has been set to "     << dcpar.w2   << std::endl;
+        std::cout << " -wmin has been set to "   << dcpar.wmin << std::endl;
+        printfineline();
+    }
+        
+    return false;
+}
+
+//----------------------------------------------------------------------------------------
+bool runparams::parser_generate_scripts(std::vector<std::string> valid_lines)
+{
+}
+
+//----------------------------------------------------------------------------------------
+bool runparams::parser_multithread_split(std::vector<std::string> valid_lines)
+{
+}
+
+//----------------------------------------------------------------------------------------
 void printgreetings()
 {
     std::cout << "======================================================================\n";
@@ -271,6 +432,8 @@ void printgreetings()
     printfineline();
     
     if(is_singlew2) std::cout << "Running in single w2 mode\n";
+    if(mode=="generate-scripts") std::cout << "Running in generate-scripts mode\n";
+    
     
     if(is_conditionalKernel_mu02) std::cout << "Using the mu02 Conditional Kernel parametrization\n";
     else if(is_conditionalKernel_mue0) std::cout << "Using the mue0 Conditional Kernel parametrization\n";
@@ -331,7 +494,7 @@ void printsetup(runparams &rp)
 //---------------------------------------------------------------------------------------
 bool getoptions(int argc, char *const  argv[], runparams &rp)
 {
-        int opt;
+    int opt;
     while((opt = getopt(argc, argv, "abcd:Def:hHikKlL:m:o:prRsSt:v:Vwy:Y:Zz")) != -1) {
         switch(opt){
             case 'd': //debugging option.
@@ -449,7 +612,8 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                 
             case 'h':
                 std::cout << "Calculates DC scattering emissivity (a.k.a. single photon kernel).\n"
-                          << "Usage: DCcalc [OPTIONS]\n"
+                          << "Usage: DCcalc [OPTIONS] mode\n\n"
+                          << "  mode == 'generate-scripts', 'multithread-split'\n\n"
                           << "  -f <file> \tParameter file name\n"
                           << "  -w \t\tIntegrates the emissivity for a single w2 value\n"
                           << "  -l \t\tUse logarithmically spaced w2\n"
@@ -481,6 +645,11 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                           << "  -h \t\tShow this help text and exit\n";
                 exit(0);
         }
+    }
+    
+    for (int index = optind; index < argc; index++)
+    {
+        mode == argv[index];
     }
     
     if(is_conditionalKernel_mue0 && is_conditionalKernel_mu02)
@@ -520,254 +689,31 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
     return false;
 }
 
-//---------------------------------------------------------------------------------------
-bool runparams::parserplaceholder(std::ifstream & if_runpars)
-{
-    std::string fuffa;
-    for(int i=0; i<2; i++){ //get rid of the first two line of description
-        getline(if_runpars,fuffa);
-    }
-    
-    if_runpars >> fuffa;
-    if(fuffa == "epsilon")
-    {
-        if_runpars >> dcpar.eps;
-        dcpar.beta = sqrt(1. - 1./dcpar.eps/dcpar.eps);
-    }
-    else if(fuffa == "beta")
-    {
-        if_runpars >> dcpar.beta;
-        dcpar.eps= 1./sqrt(1.-dcpar.beta*dcpar.beta);
-    }
-    else if(fuffa == "p_momentum")
-    {
-        if_runpars >> dcpar.p_mom;
-        dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom +1.);
-        dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
-    }
-    else if(fuffa == "Te_in_K" || fuffa == "theta_e" || fuffa == "z_for_e")
-    {
-        if_runpars >> dcpar.theta_e;
-        
-        if(fuffa=="z_for_e") dcpar.theta_e = (dcpar.theta_e+1.) * 2.7255 //z to Kelvin
-                                           *8.617333262145e-5/0.51099894e6;//Kelvin to m_e
-        if(fuffa=="Te_in_K") dcpar.theta_e*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
-        
-        dcpar.p_mom = dcpar.beta = dcpar.eps = nan("");
-        is_thermal_e = true;
-    }
-    else goto hasfailed;
-    
-    if_runpars >> fuffa;
-    if(fuffa == "omega0") if_runpars >> dcpar.Om0;
-    else if(fuffa == "Tg_in_K" || fuffa == "theta_g" || fuffa == "z_for_g")
-    {
-        if_runpars >> dcpar.theta_g;
-        
-        if(fuffa=="z_for_g") dcpar.theta_g = (dcpar.theta_g+1.) * 2.7255 //z to Kelvin
-                                           *8.617333262145e-5/0.51099894e6;//Kelvin to m_e
-        if(fuffa=="Tg_in_K") dcpar.theta_g*=8.617333262145e-5/0.51099894e6;//Kelvin to m_e
-        
-        dcpar.Om0 = nan("");
-        is_thermal_g = true;
-    }
-    else goto hasfailed;
-    
-    if_runpars >> fuffa;
-    if(fuffa!= "w2") goto hasfailed;
-    if_runpars >> dcpar.w2;
-    
-    if_runpars >> fuffa;
-    if(fuffa == "wmin")
-    {
-        if_runpars >> dcpar.wmin;
-    }
-    else if(fuffa == "Ommin")
-    {
-        if(is_thermal_g)
-        {
-            if_runpars >> dcpar.Ommin;
-            dcpar.wmin = nan("");
-        }
-        else
-        {
-            if_runpars >> dcpar.wmin;
-            dcpar.wmin = dcpar.wmin/dcpar.Om0;
-            dcpar.Ommin = nan("");
-        }
-    }
-    else goto hasfailed;
-    
-    getline(if_runpars,fuffa);
-    getline(if_runpars,fuffa);
-    getline(if_runpars,fuffa);
-    
-    if_runpars >> fuffa;
-    if(fuffa!= "sampling_points") goto hasfailed;
-    if_runpars >> num_points;
-    
-    if_runpars >> fuffa;
-    if(fuffa!= "iterations") goto hasfailed;
-    if_runpars >> iterations;
-    
-    if_runpars >> fuffa;
-    if(fuffa!= "shy") goto hasfailed;
-    if_runpars >> shy;
-        
-    if(vrb>1)
-    {
-        std::cout << "The parameters will be read from file\n";
-        std::cout << std::setprecision(15);
-        std::cout << " -eps has been set to "    << dcpar.eps  << std::endl;
-        std::cout << " -beta has been set to "   << dcpar.beta << std::endl;
-        std::cout << " -p has been set to "   << dcpar.p_mom << std::endl;
-        std::cout << " -omega0 has been set to " << dcpar.Om0 << std::endl;
-        std::cout << " -w2 has been set to "     << dcpar.w2   << std::endl;
-        std::cout << " -wmin has been set to "   << dcpar.wmin << std::endl;
-        printfineline();
-    }
-        
-    return false;
-    
-    hasfailed:
-    if(dbg>1) std::cout << "fuffa =" << fuffa << "XXX" << std::endl;
-    printerror("The input file has the wrong structure");
-    std::cerr << "  Last token read = " << fuffa << std::endl;
-    return true;
-}
 
-//---------------------------------------------------------------------------------------
+
+
+//----------------------------------------------------------------------------------------
 std::string runparams::get_of_name()
 {
     return of_sstr.str(); //.c_str()
 }
 
-//---------------------------------------------------------------------------------------
-void printerror(std::string errmsg)
+//----------------------------------------------------------------------------------------
+void exit_failure()
 {
-    std::stringstream text;
-    
-    text << "ERROR: " << errmsg << std::endl << std::endl;
-    
-    std::cerr << text.str();
+    printthickline();
+    std::cout << "\nCode terminates with errors\n";
+    printthickline();
+    exit(1);
 }
 
-//---------------------------------------------------------------------------------------
-void printfineline()
+//----------------------------------------------------------------------------------------
+void print_graceful_exit()
 {
-    std::cout << "----------------------------------------------------------------------\n";
+    printthickline();
+    std::cout << "\n\n";
 }
 
-//---------------------------------------------------------------------------------------
-void printthickline()
-{
-    std::cout << "\n======================================================================\n";
-}
-
-//----------------------------------------------------------------------------------------
-std::string remove_extension(const std::string& filename) {
-    size_t lastdot = filename.find_last_of(".txt")-3;
-    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
-    
-    lastdot = filename.find_last_of(".dat")-3;
-    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
-    
-    lastdot = filename.find_last_of(".ini")-3;
-    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
-    
-    return filename;
-//If the extension of your file was anything else you automatically lost the right
-//to complain about the bad formatting that was generated.
-}
-
-//----------------------------------------------------------------------------------------
-// SPLINE INTERPOLATION ROUTINE
-// Credits to helium.
-// http://stackoverflow.com/questions/1204553/are-there-any-good-libraries-for-solving-cubic-splines-in-c
-//----------------------------------------------------------------------------------------
-std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y)
-{
-    int n = y.size()-1;
-    std::vector<double> a;
-    a.insert(a.begin(), y.begin(), y.end());
-    std::vector<double> b(n);
-    std::vector<double> d(n);
-    std::vector<double> h;
-
-    for(int i = 0; i < n; ++i)
-        h.push_back(x[i+1]-x[i]);
-
-    std::vector<double> alpha;
-    for(int i = 0; i < n; ++i)
-        alpha.push_back( 3*(a[i+1]-a[i])/h[i] - 3*(a[i]-a[i-1])/h[i-1]  );
-
-    std::vector<double> c(n+1);
-    std::vector<double> l(n+1);
-    std::vector<double> mu(n+1);
-    std::vector<double> z(n+1);
-    l[0] = 1;
-    mu[0] = 0;
-    z[0] = 0;
-
-    for(int i = 1; i < n; ++i)
-    {
-        l[i] = 2 *(x[i+1]-x[i-1])-h[i-1]*mu[i-1];
-        mu[i] = h[i]/l[i];
-        z[i] = (alpha[i]-h[i-1]*z[i-1])/l[i];
-    }
-
-    l[n] = 1;
-    z[n] = 0;
-    c[n] = 0;
-
-    for(int j = n-1; j >= 0; --j)
-    {
-        c[j] = z [j] - mu[j] * c[j+1];
-        b[j] = (a[j+1]-a[j])/h[j]-h[j]*(c[j+1]+2*c[j])/3;
-        d[j] = (c[j+1]-c[j])/3/h[j];
-    }
-
-    std::vector<SplineSet> output_set(n);
-    for(int i = 0; i < n; ++i)
-    {
-        output_set[i].a = a[i];
-        output_set[i].b = b[i];
-        output_set[i].c = c[i];
-        output_set[i].d = d[i];
-        output_set[i].x = x[i];
-    }
-    return output_set;
-}
-
-//----------------------------------------------------------------------------------------
-// Spline evaluation routine
-//----------------------------------------------------------------------------------------
-bool splineval(std::vector <SplineSet> coeff, double x, double &y){
-    if(x> coeff[coeff.size()-1].x){
-        std::stringstream mess;
-        
-        mess << "ERROR: Spline interpolation failed. Requested value is bigger than upper boundary.\n";
-        mess << " --->  Requested value= " << x << ", upper boundary= " << coeff[coeff.size()-1].x << std::endl;
-        std::cerr << mess.str();
-        return true;
-    }
-    int i = coeff.size()-1;
-    while(x<coeff[i].x && i>=0) i--;
-    if(i<0){
-        std::stringstream mess;
-        
-        mess << "ERROR: Spline interpolation failed. Requested value is smaller than lower boundary.\n";
-        mess << " --->  Requested value= " << x << ", lower boundary= " << coeff[0].x << std::endl;
-        std::cerr << mess.str();
-        return true;
-    }
-    if(x==coeff[i].x){return coeff[i].a;}
-    else{
-        double dd = x-coeff[i].x;
-        y = coeff[i].a + coeff[i].b *dd + coeff[i].c *dd*dd + coeff[i].d *dd*dd*dd;
-    }
-    return false;
-}
 
 
 

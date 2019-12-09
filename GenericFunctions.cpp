@@ -8,6 +8,10 @@
 #include <string.h>
 #include <iomanip>
 #include <tuple>
+
+#include <dirent.h>
+#include <sys/stat.h>
+
 #include <boost/math/special_functions/bessel.hpp>
 using boost::math::cyl_bessel_k;
 //#include <boost/math/tools/roots.hpp>
@@ -17,7 +21,10 @@ using boost::math::cyl_bessel_k;
 #define ITMAX 100
 #define ZEPS 1.0e-10
 
-//----------------------------------------------------------------------------------------
+//========================================================================================
+// ELEMENTARY MATHEMATICAL FUNCTIONS
+//========================================================================================
+
 double Power(double base, double exp)
 {
     return pow(base, exp);    
@@ -51,7 +58,10 @@ long double Power(long double base, int exp)
     else return pow(base, exp);    
 }
 
-//----------------------------------------------------------------------------------------
+
+//========================================================================================
+// SOLVERS
+//========================================================================================
 
 void zbrak(double (*fx)(double, void *), void *userdata,
            double x1, double x2, int n, double xb1[], double xb2[], int *nb)
@@ -85,7 +95,6 @@ void zbrak(double (*fx)(double, void *), void *userdata,
 }
 
 //----------------------------------------------------------------------------------------
-
 void zbrak_failsafe(double (*fx)(double, void *), void *userdata,
            double x1, double x2, int n, double xb1[], double xb2[],
            int *num_roots, int *num_minima,
@@ -140,7 +149,6 @@ void zbrak_failsafe(double (*fx)(double, void *), void *userdata,
 }
 
 //----------------------------------------------------------------------------------------
-
 bool recursive_bracket(double (*fx)(double), double a, double b,
                        int num_roots,
                        std::vector< std::pair<double, double> > brackets
@@ -409,7 +417,11 @@ bool dBrent(double ax, double bx, double cx,
     return true;    
 }
 
-//----------------------------------------------------------------------------------------
+
+//========================================================================================
+// VARIABLES MANIPULATION
+//========================================================================================
+
 void shift_values(double &x0, double &x1, double &x2, double x3)
 {
     x0 = x1;
@@ -499,4 +511,178 @@ double DiracDeltaNormalization(double generic_moment)
     return 2.*M_PI*M_PI/generic_moment/generic_moment;
 }
 
+
+//========================================================================================
+// INTERPOLATION
+//========================================================================================
+
+//----------------------------------------------------------------------------------------
+// SPLINE INTERPOLATION ROUTINE
+// Credits to helium.
+// http://stackoverflow.com/questions/1204553/are-there-any-good-libraries-for-solving-cubic-splines-in-c
+//----------------------------------------------------------------------------------------
+std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y)
+{
+    int n = y.size()-1;
+    std::vector<double> a;
+    a.insert(a.begin(), y.begin(), y.end());
+    std::vector<double> b(n);
+    std::vector<double> d(n);
+    std::vector<double> h;
+
+    for(int i = 0; i < n; ++i)
+        h.push_back(x[i+1]-x[i]);
+
+    std::vector<double> alpha;
+    for(int i = 0; i < n; ++i)
+        alpha.push_back( 3*(a[i+1]-a[i])/h[i] - 3*(a[i]-a[i-1])/h[i-1]  );
+
+    std::vector<double> c(n+1);
+    std::vector<double> l(n+1);
+    std::vector<double> mu(n+1);
+    std::vector<double> z(n+1);
+    l[0] = 1;
+    mu[0] = 0;
+    z[0] = 0;
+
+    for(int i = 1; i < n; ++i)
+    {
+        l[i] = 2 *(x[i+1]-x[i-1])-h[i-1]*mu[i-1];
+        mu[i] = h[i]/l[i];
+        z[i] = (alpha[i]-h[i-1]*z[i-1])/l[i];
+    }
+
+    l[n] = 1;
+    z[n] = 0;
+    c[n] = 0;
+
+    for(int j = n-1; j >= 0; --j)
+    {
+        c[j] = z [j] - mu[j] * c[j+1];
+        b[j] = (a[j+1]-a[j])/h[j]-h[j]*(c[j+1]+2*c[j])/3;
+        d[j] = (c[j+1]-c[j])/3/h[j];
+    }
+
+    std::vector<SplineSet> output_set(n);
+    for(int i = 0; i < n; ++i)
+    {
+        output_set[i].a = a[i];
+        output_set[i].b = b[i];
+        output_set[i].c = c[i];
+        output_set[i].d = d[i];
+        output_set[i].x = x[i];
+    }
+    return output_set;
+}
+
+//----------------------------------------------------------------------------------------
+// Spline evaluation routine
+//----------------------------------------------------------------------------------------
+bool splineval(std::vector <SplineSet> coeff, double x, double &y){
+    if(x> coeff[coeff.size()-1].x){
+        std::stringstream mess;
+        
+        mess << "ERROR: Spline interpolation failed. Requested value is bigger than upper boundary.\n";
+        mess << " --->  Requested value= " << x << ", upper boundary= " << coeff[coeff.size()-1].x << std::endl;
+        std::cerr << mess.str();
+        return true;
+    }
+    int i = coeff.size()-1;
+    while(x<coeff[i].x && i>=0) i--;
+    if(i<0){
+        std::stringstream mess;
+        
+        mess << "ERROR: Spline interpolation failed. Requested value is smaller than lower boundary.\n";
+        mess << " --->  Requested value= " << x << ", lower boundary= " << coeff[0].x << std::endl;
+        std::cerr << mess.str();
+        return true;
+    }
+    if(x==coeff[i].x){return coeff[i].a;}
+    else{
+        double dd = x-coeff[i].x;
+        y = coeff[i].a + coeff[i].b *dd + coeff[i].c *dd*dd + coeff[i].d *dd*dd*dd;
+    }
+    return false;
+}
+
+
+//========================================================================================
+// OUTPUT FORMATTING
+//========================================================================================
+void printerror(std::string errmsg)
+{
+    std::stringstream text;
+    
+    text << "ERROR: " << errmsg << std::endl << std::endl;
+    
+    std::cerr << text.str();
+}
+
+//---------------------------------------------------------------------------------------
+void printfineline()
+{
+    std::cout << "----------------------------------------------------------------------\n";
+}
+
+//---------------------------------------------------------------------------------------
+void printthickline()
+{
+    std::cout << "\n======================================================================\n";
+}
+
+
+//========================================================================================
+// FILE HANDLING
+//========================================================================================
+
+//Based on original code by J. Chluba
+bool check_if_dir_exists(std::string test_dir)
+{
+    DIR* dir = opendir(test_dir.c_str());
+    if (dir)
+    {
+        closedir(dir);
+        return true; //Directory exists.
+    }
+    else return false; //Directory does not exist.
+}
+
+//----------------------------------------------------------------------------------------
+//Based on original code by J. Chluba
+void create_directory_if_it_does_not_exist(std::string dir, bool vrb)
+{
+    if(check_if_dir_exists(dir)) return;
+    else
+    {
+        if(vrb) std::cout << " Creating directory " << dir << std::endl;
+        mkdir(dir.c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
+    }
+    
+    return;
+}
+
+//----------------------------------------------------------------------------------------
+//Based on original code by J. Chluba
+void change_to_executable(std::string fname)
+{
+    std::cout << " changing " << fname << " to executable." << std::endl;
+    chmod(fname.c_str(), S_IRWXU|S_IRGRP|S_IXGRP|S_IROTH);
+    return;
+}
+
+//----------------------------------------------------------------------------------------
+std::string remove_extension(const std::string& filename) {
+    size_t lastdot = filename.find_last_of(".txt")-3;
+    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
+    
+    lastdot = filename.find_last_of(".dat")-3;
+    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
+    
+    lastdot = filename.find_last_of(".ini")-3;
+    if (lastdot == filename.length()-4) return filename.substr(0, lastdot); 
+    
+    return filename;
+//If the extension of your file was anything else you automatically lost the right
+//to complain about the bad formatting that was generated.
+}
 

@@ -23,15 +23,15 @@ using boost::math::spherical_harmonic_r;
 
 extern const double DC_FUN_EPSREL = 3.e-4;
 extern const double DC_FUN_EPSABS = 1.e-15;
-
-//#define W1_TOL 1.e-5
-#define DC_FUN_W1_CORRECTION 1.e-10
-#define DC_FUN_TOLERANCE 1.e-9
-#define DC_FUN_MAXITERATIONS 100
-#define DC_FUN_WMINSLACK 0.1
-
 extern const double DC_FUN_W2SOFT = 1.e-4;//fine tuned value, should be fine in most cases
 extern const double DC_FUN_eHARD = 1.e6; //[TODO] fine tune this value
+
+
+//#define W1_TOL 1.e-5
+const double DC_FUN_W1_CORRECTION = 1.e-10;
+const double DC_FUN_TOLERANCE = 1.e-9;
+const int DC_FUN_MAXITERATIONS = 100;
+const double DC_FUN_WMINSLACK = 0.1;
 
 extern bool is_suave, is_vegas, is_bruteforce, is_patterson;
 extern bool is_conditionalKernel_mu02, is_conditionalKernel_mue0;

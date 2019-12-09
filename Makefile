@@ -9,7 +9,7 @@ CUBAPATH = -I/usr/local/lib/Cuba-4.2/ -L/usr/local/lib/Cuba-4.2/ -I/nvme/aravenn
 OPENMP  = -fopenmp
 
 TARGET  = DCcalc
-OBJS    = setupfunctions.cpp DCfunctions.cpp adaptivesampling.cpp Patterson.cpp GenericFunctions.cpp
+OBJS    = setupfunctions.cpp DCfunctions.cpp adaptivesampling.cpp Patterson.cpp GenericFunctions.cpp runmodes.cpp
 
 $(TARGET) : main.cpp $(OBJS)
 	$(CC) -o $@ $< $(OBJS) $(CFLAGS) $(OPENMP) $(FFLAGS) $(LIBPATH)

@@ -69,4 +69,18 @@ double MaxwellJuttner(double p_e, double theta_e);
 double DiracDeltaNormalization(double generic_moment);
 double I4_Planckian(double theta_g);
 
+//========================================================================================
+// INTERPOLATION
+//========================================================================================
+struct SplineSet{
+    double a;
+    double b;
+    double c;
+    double d;
+    double x;
+};
+
+std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y);
+bool splineval(std::vector <SplineSet> coeff, double x, double &y);
+
 #endif

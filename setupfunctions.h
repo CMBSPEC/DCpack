@@ -1,16 +1,14 @@
 #ifndef SETUPFUNC
 #define SETUPFUNC
 
+#include <sstream>
+
+#include "GenericFunctions.h"
+
 extern int dbg;
 extern int vrb;
 
-struct SplineSet{
-    double a;
-    double b;
-    double c;
-    double d;
-    double x;
-};
+
 
 struct DCparams
 {
@@ -42,19 +40,34 @@ class runparams
 //number of iterations to produce the plots
     int iterations = 1;
     
-    bool preparefiles(std::ifstream & if_runpars, std::ofstream & of_1phKern);
+//number of threads for tables calculation
+    int num_threads = 1;
+
+//number of parameters points for tables calculation
+    int num_w2= 100;
+    int num_Om0= 100;
+    int num_eps= 1;
+    
+    bool preparefiles(std::ofstream & of_1phKern);
+    bool preparescriptfiles();
+  
+    
+    bool read_input();
     
     std::string get_of_name();
     
   private:
     std::stringstream of_sstr;
     
-    bool parserplaceholder(std::ifstream & if_runpars);
-
+    bool parser_standard(std::vector<std::string> valid_lines);
+    bool parser_generate_scripts(std::vector<std::string> valid_lines);
+    bool parser_multithread_split(std::vector<std::string> valid_lines);
 };
 
 void printgreetings();
 void printsetup(runparams &rp);
+void exit_failure();
+void print_graceful_exit();
 
 bool getoptions(int argc, char*const argv[], runparams& rp);
 
@@ -63,10 +76,6 @@ void printfineline();
 void printthickline();
 
 std::string remove_extension(const std::string& filename);
-
-std::vector<SplineSet> spline(std::vector<double> &x, std::vector<double> &y);
-
-bool splineval(std::vector <SplineSet> coeff, double x, double &y);
 
 
 #endif
