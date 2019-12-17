@@ -46,7 +46,11 @@ class runparams
 //number of parameters points for tables calculation
     int num_w2= 100;
     int num_Om0= 100;
+    int Om0_ind_min= 0;
+    int Om0_ind_max= num_Om0-1;
+    
     int num_p= 1;
+    int p_ind= 0;
 //number of nodes and node selection for table calculation
     int tranches=1;
     int node_num=1;
@@ -54,9 +58,16 @@ class runparams
 //initial and final energies for tables calculation
     double p_min, p_max, om0_min, om0_max;
     
+//output table location path
+    std::string table_opath;
+    std::string table_ofile;
+    
+    bool deduce_eps();
+    bool deduce_beta();
+    bool deduce_eps_beta();
+    
     bool preparefiles(std::ofstream & of_1phKern);
     bool preparescriptfiles();
-  
     
     bool read_input();
     

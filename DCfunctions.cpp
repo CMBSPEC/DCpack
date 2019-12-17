@@ -18,7 +18,7 @@ using boost::math::spherical_harmonic_r;
 #include "DCfunctions.h"
 #include "Patterson.h"
 
-#define DC_FUN_NUMCORES 4
+#define DC_FUN_NUMCORES 1
 #define DC_FUN_POINTS_PER_CORE 200000
 
 extern const double DC_FUN_EPSREL = 3.e-4;

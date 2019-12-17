@@ -319,16 +319,27 @@ bool runparams::parser_standard(std::vector<std::string> valid_lines)
     
     if(has_eps)
     {
-        dcpar.beta = sqrt(1. - 1./dcpar.eps/dcpar.eps);
+        if(deduce_beta()) 
+        {
+            printerror("in deduce_beta");
+            return true;
+        }
     }
     else if(has_beta)
     {
-        dcpar.eps= 1./sqrt(1.-dcpar.beta*dcpar.beta);
+        if(deduce_eps())
+        {
+            printerror("in deduce_eps");
+            return true;
+        }
     }
     else if(has_p)
     {
-        dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom +1.);
-        dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
+        if(deduce_eps_beta())
+        {
+            printerror("in deduce_eps_beta");
+            return true;
+        }
     }
     else if(has_Te || has_thetae || has_ze)
     {
@@ -416,11 +427,19 @@ bool runparams::parser_generate_scripts(std::vector<std::string> valid_lines)
 {
     if(!parser_read(valid_lines, "p_min", p_min)) return true;
     if(!parser_read(valid_lines, "p_max", p_max)) return true;
+    if(!parser_read(valid_lines, "num_p", num_p)) return true;
+    
     if(!parser_read(valid_lines, "om0_min", om0_min)) return true;
     if(!parser_read(valid_lines, "om0_max", om0_max)) return true;
-    if(!parser_read(valid_lines, "num_p", num_p)) return true;
     if(!parser_read(valid_lines, "num_om0", num_Om0)) return true;
+    
     if(!parser_read(valid_lines, "wmin", dcpar.wmin)) return true;
+    
+    if(!parser_read(valid_lines, "num_w2", num_points)) return true;
+    
+    if(!parser_read(valid_lines, "number of threads", num_threads)) return true;
+    if(!parser_read(valid_lines, "number of nodes", tranches)) return true;
+    if(!parser_read(valid_lines, "this node number", node_num)) return true;
     
     return false;
 }
@@ -428,6 +447,51 @@ bool runparams::parser_generate_scripts(std::vector<std::string> valid_lines)
 //----------------------------------------------------------------------------------------
 bool runparams::parser_multithread_split(std::vector<std::string> valid_lines)
 {
+    if(!parser_read(valid_lines, "p_min", p_min)) return true;
+    if(!parser_read(valid_lines, "p_max", p_max)) return true;
+    if(!parser_read(valid_lines, "num_p", num_p)) return true;
+    if(!parser_read(valid_lines, "p_ind", p_ind)) return true;
+    
+    if(!parser_read(valid_lines, "om0_min", om0_min)) return true;
+    if(!parser_read(valid_lines, "om0_max", om0_max)) return true;
+    if(!parser_read(valid_lines, "num_om0", num_Om0)) return true;
+    if(!parser_read(valid_lines, "om0_ind_min", Om0_ind_min)) return true;
+    if(!parser_read(valid_lines, "om0_ind_max", Om0_ind_max)) return true;
+    
+    if(!parser_read(valid_lines, "wmin", dcpar.wmin)) return true;
+    
+    if(!parser_read(valid_lines, "num_w2", num_points)) return true;
+    
+    if(!parser_read(valid_lines, "table path", table_opath)) return true;
+    if(!parser_read(valid_lines, "table ofile name", table_ofile)) return true;
+
+    return false;
+}
+
+//----------------------------------------------------------------------------------------
+bool runparams::deduce_beta()
+{
+    if(dcpar.eps < 1.) return true;
+    
+    dcpar.beta = sqrt(1. - 1./dcpar.eps/dcpar.eps);
+    return false;    
+}
+
+bool runparams::deduce_eps()
+{
+    if(dcpar.beta < 0. || dcpar.beta > 1.) return true;
+    
+    dcpar.eps= 1./sqrt(1.-dcpar.beta*dcpar.beta);
+    return false;
+}
+
+bool runparams::deduce_eps_beta()
+{
+    if(dcpar.p_mom < 0.) return true;
+    
+    dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom +1.);
+    dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
+    return false;
 }
 
 //----------------------------------------------------------------------------------------
@@ -438,8 +502,18 @@ void printgreetings()
     printfineline();
     
     if(is_singlew2) std::cout << "Running in single w2 mode\n";
-    if(mode=="generate-scripts") std::cout << "Running in generate-scripts mode\n";
-    
+    if(mode=="generate-scripts") 
+    {
+        std::cout << "Running in generate-scripts mode\n";
+        printthickline();
+        return;
+    }
+    else if(mode=="multithread-split")
+    {
+        std::cout << "Running in multithread-split mode\n";
+        printthickline();
+        return;
+    }
     
     if(is_conditionalKernel_mu02) std::cout << "Using the mu02 Conditional Kernel parametrization\n";
     else if(is_conditionalKernel_mue0) std::cout << "Using the mue0 Conditional Kernel parametrization\n";
@@ -655,7 +729,7 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
     
     for (int index = optind; index < argc; index++)
     {
-        mode == argv[index];
+        mode = argv[index];
     }
     
     if(is_conditionalKernel_mue0 && is_conditionalKernel_mu02)

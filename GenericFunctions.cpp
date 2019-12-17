@@ -665,7 +665,7 @@ void create_dir_if_doesnt_exist(std::string dir, bool vrb)
     if(check_if_dir_exists(dir)) return;
     else
     {
-        if(vrb) std::cout << " Creating directory " << dir << std::endl;
+        if(vrb) std::cout << "Creating directory " << dir << std::endl;
         mkdir(dir.c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
     }
     
@@ -676,7 +676,7 @@ void create_dir_if_doesnt_exist(std::string dir, bool vrb)
 //Based on original code by J. Chluba
 void change_to_executable(std::string fname)
 {
-    std::cout << " changing " << fname << " to executable." << std::endl;
+    std::cout << "Changing " << fname << " to executable." << std::endl;
     chmod(fname.c_str(), S_IRWXU|S_IRGRP|S_IXGRP|S_IROTH);
     return;
 }

@@ -313,54 +313,84 @@ bool runmode_standard(runparams &rp)
 //========================================================================================
 bool runmode_generate_scripts(runparams& rp)
 {
-// Create folder for distributed computation script and runfiles
+// Create folder for distributed computation script and runfiles, and output
+    rp.f_name = remove_extension(rp.f_name);
+    
     std::string folderpath= "runfiles_"+rp.f_name+"/";    
     
     create_dir_if_doesnt_exist(folderpath, true);
     
+    create_dir_if_doesnt_exist("output/OUTPUT_"+rp.f_name+"/",true);
+
+// Create script and runfile
+    if(vrb>0) std::cout << "Creating script and runfiles\n";
+    
     int np_per_thread= rp.num_Om0/rp.num_threads;
-    int index= 0;
     
     std::ofstream scriptfile, parfile;
     
     scriptfile.open(folderpath+"script.batch");
-    scriptfile << "cd..\n\n";
+    scriptfile << "cd ..\n\n";
     
-    if(rp.num_Om0 % rp.num_threads > 0) np_per_thread+=1;
+    if(rp.num_Om0 % rp.num_threads > 0) np_per_thread++;
+
+    int np_per_tranche = rp.num_p/rp.tranches;
+    int reminder_start = std::min(rp.num_p % rp.tranches, rp.node_num-1);
+    int reminder_end = std::min(rp.num_p % rp.tranches, rp.node_num);
     
-    int num_p_tranche_start= rp.num_p/rp.tranches*(rp.node_num-1);
-    int num_p_tranche_end= (rp.tranches==rp.node_num) ? rp.num_p :
-                                                      rp.num_p/rp.tranches*rp.node_num;
+    int num_p_tranche_start= (np_per_tranche*(rp.node_num-1))+reminder_start;
+    int num_p_tranche_end= ((rp.tranches==rp.node_num) ? rp.num_p :
+                                                         np_per_tranche*rp.node_num + reminder_end);
     
-    for(int i= num_p_tranche_start; i< num_p_tranche_start; i++)
+    for(int i= num_p_tranche_start; i< num_p_tranche_end; i++)
     {
+        int index= 0;
+    
         for(int j=0; j < rp.num_threads; j++)
         {
-            std::string fname = folderpath+"Om0_"+itoa_with_padding(j,3)
-                                          +"_p_" +itoa_with_padding(i,4);
+            std::string fname = folderpath+"p_" + itoa_with_padding(i,4)
+                                          +"_Om0_" + itoa_with_padding(j,3);
             parfile.open(fname+".ini");
+            
+            parfile << "table path = " << "output/OUTPUT_"+rp.f_name+"/\n";
+            parfile << "table ofile name = p_" + itoa_with_padding(i, 4)
+                                      +"_Om0_" + itoa_with_padding(j, 3) + ".ini";
             
             parfile << "p_min = " << rp.p_min << "\n"
                     << "p_max = " << rp.p_max << "\n"
-                    << "om0_min = " << rp.om0_min << "\n"
-                    << "om0_max = " << rp.om0_max << "\n"
                     << "num_p = " << rp.num_p << "\n"
-                    << "num_om0 = " << rp.num_Om0 << "\n"
-                    << "wmin = " << rp.dcpar.wmin << "\n";
+//             parfile << "p_ind_min = " << num_p_tranche_start << "\n"
+//                     << "p_ind_max = " << num_p_tranche_end << "\n";
+                    << "p_ind = " << i << "\n\n";
                     
-            parfile << "p_ind_min = " << num_p_tranche_start << "\n"
-                    << "p_ind_max = " << num_p_tranche_end << "\n";
+            parfile << "om0_min = " << rp.om0_min << "\n"
+                    << "om0_max = " << rp.om0_max << "\n"
+                    << "num_om0 = " << rp.num_Om0 << "\n";
                     
-            parfile << "om0_ind_min = " << index << "\n"
-                    << "om0_ind_max = " << std::min(index, rp.num_Om0) << "\n";
+            parfile << "om0_ind_min = " << index << "\n";
+            index+=np_per_thread;
+            parfile << "om0_ind_max = " << std::min(index, rp.num_Om0) << "\n\n";
                     
+            parfile << "wmin = " << rp.dcpar.wmin << "\n";
+            
+            parfile << "num_w2 = " << rp.num_points << "\n";
+            
+            parfile.close();
                     
-            scriptfile <<  "./DCCalc multithread-split -f" + fname + ".ini"
-                                                  + " >> " + fname + ".log &\n";
+            scriptfile <<  "./DCcalc multithread-split -f " + fname + ".ini"
+                                                   + " >> " + fname + ".log &\n";
         }
         
-        scriptfile << "\nwait\n\n" << "cat p_" +itoa_with_padding(i,4) + ".dat"
-                   << "\n\n#------------------------------------------------\n";
+        scriptfile << "\necho waiting for DCCalc\n"
+                   << "wait\n\n"
+                   << "echo done\necho formatting files\n"
+                   << "cd output/OUTPUT_" + rp.f_name + "\n"
+                   << "rm p_" +itoa_with_padding(i,4) + ".dat\n"
+                   << "cat p_" + itoa_with_padding(i,4) + "_Om0_* >> "
+                   << "p_" +itoa_with_padding(i,4) + ".dat\n\n"
+                   << "cd ../../\n"
+                   << "echo done\n"
+                   << "\n#------------------------------------------------\n";
     }
     
 // make runfile executable
@@ -374,9 +404,131 @@ bool runmode_generate_scripts(runparams& rp)
 //========================================================================================
 bool runmode_multithread_split(runparams& rp)
 {
+    label_photons = 1;
+    
+    std::string fname = rp.table_opath + rp.table_ofile;
+
+    std::ofstream ofile;
+    ofile.open(fname);
+    
+    for(int Om0_ind = rp.Om0_ind_min; Om0_ind < rp.Om0_ind_max; Om0_ind++)
+    {
+        bool header= Om0_ind==0 ? true : false;
+        
+        if(thread_split(Om0_ind, rp, ofile, header))
+        {
+            printerror("in thread_split");
+            return true;
+        }
+    }
+    
+    ofile.close();
+    
     return false;
 }
 
+//----------------------------------------------------------------------------------------
+bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
+{
+// determine electron energy ----------------------------------------------------------
+    if(rp.num_p == 1 && rp.p_min == rp.p_max) rp.dcpar.p_mom = rp.p_min;
+    else if(rp.num_p == 1)
+    {
+        printerror("with a single p p_min and p_max have to coincide");
+        return true;
+    }
+    else if(rp.p_min == 0)
+    {
+        printerror("linear sampling in p not implemented");
+    }
+    else rp.dcpar.p_mom = rp.p_min * pow(rp.p_max/rp.p_min, rp.p_ind/(rp.num_p-1));
+    
+    if(rp.deduce_eps_beta())
+    {
+        printerror("in runparams::deduce_eps_beta");
+        return true;
+    }
+    
+// determine photon energy ------------------------------------------------------------
+    if(rp.num_Om0 == 1 && rp.om0_min == rp.om0_max) rp.dcpar.Om0 = rp.om0_min;
+    else if(rp.num_Om0 == 1)
+    {
+        printerror("with a single Om0 om0_min and om0_max have to coincide");
+        return true;
+    }
+    else if(rp.om0_min == 0)
+    {
+        printerror("linear sampling in p not implemented");
+    }
+    else rp.dcpar.Om0 = rp.om0_min * pow(rp.om0_max/rp.om0_min, 
+                                         double(Om0_ind)/double(rp.num_Om0-1));
+    
+    if(rp.deduce_eps_beta())
+    {
+        printerror("in runparams::deduce_eps_beta");
+        return true;
+    }
+    
+  
+//========================================================================================
+// SETTING UP THE SAMPLING
+//========================================================================================    
+//The output is saved in these vectors
+    std::vector <double> v_w2;
+    std::vector <double> v_H_w2;
+    std::vector <double> v_error;
+    std::vector <double> v_probability;
+    std::vector <int> v_fail;
+    
+//w2 is not only bounded from below: it must also not exceed w_max.
+//If w_crit < 1, w_max is given by the total energy of the initial system,
+//otherwise w_max = w_crit
+        
+    double w_max_constellations = (1.+rp.dcpar.beta)
+                                    /(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+                                       
+    double w_max_energy =   1. + rp.dcpar.eps /rp.dcpar.Om0 - 1./rp.dcpar.Om0;
+        
+    double w_crit = 0.5*(1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
+        
+    double w2_max = w_crit < 1. ? w_max_energy : w_max_constellations;
+        
+    if(label_photons==1) w2_max= std::min(w2_max, 
+                                              (1.+(rp.dcpar.eps-1.)/rp.dcpar.Om0)/2.);
+
+    double spacing = pow(w2_max/rp.dcpar.wmin, 1./(double(rp.num_points) - 1.));
+    
+    if(header)
+    {
+        ofile << "# eps = " << std::setprecision(12) << std::scientific << rp.dcpar.eps
+              << "\n# Om0 | \tw2\t\tH_w2\t\tprobability ...\n";
+            
+    }
+    ofile << std::setprecision(6) << std::scientific << rp.dcpar.Om0;
+    
+    for(int i=0; i< rp.num_points; i++)
+    {
+        rp.dcpar.w2 = rp.dcpar.wmin * pow(spacing,i);
+    
+        double H_w2 = 0.;
+        double error = 0.;
+        double probability = 0.;
+        int fail = 0;
+        
+        if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+        {
+            printerror("in DCintegrator");
+            return true;
+        }
+        
+        ofile << "\t" << std::scientific << rp.dcpar.wmin * pow(spacing,i) 
+              << "\t" << H_w2 << "\t" << std::fixed << probability;
+    }
+    
+    ofile << "\n";
+    
+    return false;
+}
 
 
 
