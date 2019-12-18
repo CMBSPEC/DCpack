@@ -387,7 +387,8 @@ bool runmode_generate_scripts(runparams& rp)
                    << "cd output/OUTPUT_" + rp.f_name + "\n"
                    << "rm p_" +itoa_with_padding(i,4) + ".dat\n"
                    << "cat p_" + itoa_with_padding(i,4) + "_Om0_* >> "
-                   << "p_" +itoa_with_padding(i,4) + ".dat\n\n"
+                   << "p_" +itoa_with_padding(i,4) + ".dat\n"
+                   << "rm p_" + itoa_with_padding(i,4) + "_Om0_*\n\n"
                    << "cd ../../\n"
                    << "echo done\n"
                    << "\n#------------------------------------------------\n";
