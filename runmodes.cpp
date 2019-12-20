@@ -442,7 +442,7 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
     {
         printerror("linear sampling in p not implemented");
     }
-    else rp.dcpar.p_mom = rp.p_min * pow(rp.p_max/rp.p_min, rp.p_ind/(rp.num_p-1));
+    else rp.dcpar.p_mom = rp.p_min * pow(rp.p_max/rp.p_min, double(rp.p_ind)/double(rp.num_p-1));
     
     if(rp.deduce_eps_beta())
     {
@@ -503,7 +503,12 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
     {
         ofile << "# p = " << std::setprecision(12) << std::scientific << sqrt(rp.dcpar.eps*rp.dcpar.eps-1.)
               << "\n# Om0 | \tw2\t\tH_w2\t\tprobability ...\n";
-            
+              
+//         for(int i=0; i< rp.num_points; i++)
+//             ofile << rp.dcpar.wmin *pow(spacing,i) /(1.+(rp.dcpar.eps-1.)/rp.dcpar.Om0)/2.
+//                   << "\t";
+//                   
+//         ofile << std::endl;
     }
     ofile << std::setprecision(6) << std::scientific << rp.dcpar.Om0;
     
@@ -522,7 +527,7 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
             return true;
         }
         
-        ofile << "\t" << std::scientific << rp.dcpar.wmin * pow(spacing,i) 
+        ofile << "\t" << std::scientific << rp.dcpar.w2 /*/(1.+(rp.dcpar.eps-1.)/rp.dcpar.Om0)/2.*/
               << "\t" << H_w2 << "\t" << std::fixed << probability;
     }
     
