@@ -354,7 +354,7 @@ bool runmode_generate_scripts(runparams& rp)
             
             parfile << "table path = " << "output/OUTPUT_"+rp.f_name+"/\n";
             parfile << "table ofile name = p_" + itoa_with_padding(i, 4)
-                                      +"_Om0_" + itoa_with_padding(j, 3) + ".ini";
+                                      +"_Om0_" + itoa_with_padding(j, 3) + ".ini\n\n";
             
             parfile << "p_min = " << rp.p_min << "\n"
                     << "p_max = " << rp.p_max << "\n"
@@ -501,7 +501,7 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
     
     if(header)
     {
-        ofile << "# eps = " << std::setprecision(12) << std::scientific << rp.dcpar.eps
+        ofile << "# p = " << std::setprecision(12) << std::scientific << sqrt(rp.dcpar.eps*rp.dcpar.eps-1.)
               << "\n# Om0 | \tw2\t\tH_w2\t\tprobability ...\n";
             
     }
