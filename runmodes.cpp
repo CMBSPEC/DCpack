@@ -125,8 +125,7 @@ bool runmode_standard(runparams &rp)
             rp.iterations = 1;
         }
             
-        if(label_photons==1) w2_max= std::min(w2_max, 
-                                              (1.+(rp.dcpar.eps-1.)/rp.dcpar.Om0)/2.);
+        if(label_photons==1) w2_max /= 2.;
         
         if(vrb>0)
         {
@@ -494,8 +493,7 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
         
     double w2_max = w_crit < 1. ? w_max_energy : w_max_constellations;
         
-    if(label_photons==1) w2_max= std::min(w2_max, 
-                                              (1.+(rp.dcpar.eps-1.)/rp.dcpar.Om0)/2.);
+    if(label_photons==1) w2_max /= 2.;
 
     double spacing = pow(w2_max/rp.dcpar.wmin, 1./(double(rp.num_points) - 1.));
     
