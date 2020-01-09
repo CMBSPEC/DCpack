@@ -997,6 +997,7 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
          << std::setprecision(15) 
          << "w2  = " << dcp.w2 << std::endl
          << "Om0 = " << dcp.Om0 << std::endl
+         << "eps = " << dcp.eps << std::endl
          << "\t\t\t\t\tphie= " << cst.phie << std::endl
          << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl
          << "  mu_e0_min= " << mu_e0_min << ",\t" 
@@ -1009,6 +1010,7 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
                   << "mu_02_max= " << mu_02_max << ",\t"
                   << "mu_02= "     << cst.mu_02 << std::endl;
                   
+        if(dcp.efile != NULL) printerror(errormess.str(), *dcp.efile);
         printerror(errormess.str());
         
         if(label_photons==1)

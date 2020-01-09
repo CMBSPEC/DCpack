@@ -2,6 +2,7 @@
 #define SETUPFUNC
 
 #include <sstream>
+#include <fstream>
 
 #include "GenericFunctions.h"
 
@@ -20,6 +21,8 @@ struct DCparams
     double wmin = 1.e-6;
     double Ommin;
     double theta_e, theta_g;
+    
+    std::ofstream *efile;
 };
 
 class runparams

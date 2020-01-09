@@ -64,6 +64,8 @@ double fabsA_times_signB(double A, double B);
 // FILE HANDLING
 //========================================================================================
 std::string remove_extension(const std::string& filename);
+bool is_empty(std::ifstream& pFile);
+bool delete_file(std::string fname);
 
 //Based on original code by J. Chluba
 bool check_if_dir_exists(std::string test_dir);
@@ -78,7 +80,7 @@ std::string itoa_with_padding(int i, int lenght, char pad = '0');
 //========================================================================================
 // OUTPUT FORMATTING
 //========================================================================================
-void printerror(std::string errmsg);
+void printerror(std::string errmsg, std::ostream &out = std::cerr);
 void printfineline();
 void printthickline();
 

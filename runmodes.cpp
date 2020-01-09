@@ -405,17 +405,23 @@ bool runmode_generate_scripts(runparams& rp)
 bool runmode_multithread_split(runparams& rp)
 {
     label_photons = 1;
-    
-    std::string fname = rp.table_opath + rp.table_ofile;
 
-    std::ofstream ofile;
-    ofile.open(fname);
+//open output file
+    std::ofstream ofile(rp.table_opath + rp.table_ofile);
     
+//open error message file
+    std::string efname = rp.table_opath + "ERR_" + rp.table_ofile;
+    
+    std::ofstream efile(efname);
+    
+    rp.dcpar.efile = &efile;
+    
+//perform the calculation
     for(int Om0_ind = rp.Om0_ind_min; Om0_ind < rp.Om0_ind_max; Om0_ind++)
     {
         bool header= Om0_ind==0 ? true : false;
         
-        if(thread_split(Om0_ind, rp, ofile, header))
+        if(thread_split(Om0_ind, rp, ofile, header, efile))
         {
             printerror("in thread_split");
             return true;
@@ -423,12 +429,19 @@ bool runmode_multithread_split(runparams& rp)
     }
     
     ofile.close();
+    efile.close();
+    
+//if error message file is empty it is deleted
+    std::ifstream checkefile(efname);
+    if(is_empty(checkefile)) delete_file(efname);
+    else checkefile.close();
     
     return false;
 }
 
 //----------------------------------------------------------------------------------------
-bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
+bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header,
+                  std::ofstream &efile)
 {
 // determine electron energy ----------------------------------------------------------
     if(rp.num_p == 1 && rp.p_min == rp.p_max) rp.dcpar.p_mom = rp.p_min;
@@ -472,14 +485,8 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
   
 //========================================================================================
 // SETTING UP THE SAMPLING
-//========================================================================================    
-//The output is saved in these vectors
-    std::vector <double> v_w2;
-    std::vector <double> v_H_w2;
-    std::vector <double> v_error;
-    std::vector <double> v_probability;
-    std::vector <int> v_fail;
-    
+//========================================================================================
+
 //w2 is not only bounded from below: it must also not exceed w_max.
 //If w_crit < 1, w_max is given by the total energy of the initial system,
 //otherwise w_max = w_crit
@@ -501,12 +508,6 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
     {
         ofile << "# p = " << std::setprecision(12) << std::scientific << sqrt(rp.dcpar.eps*rp.dcpar.eps-1.)
               << "\n# Om0 | \tw2\t\tH_w2\t\tprobability ...\n";
-              
-//         for(int i=0; i< rp.num_points; i++)
-//             ofile << rp.dcpar.wmin *pow(spacing,i) /(1.+(rp.dcpar.eps-1.)/rp.dcpar.Om0)/2.
-//                   << "\t";
-//                   
-//         ofile << std::endl;
     }
     ofile << std::setprecision(6) << std::scientific << rp.dcpar.Om0;
     
@@ -521,11 +522,12 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header)
         
         if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
         {
-            printerror("in DCintegrator");
+            probability = 2.;
+            printerror("in DCintegrator", efile);
             return true;
         }
         
-        ofile << "\t" << std::scientific << rp.dcpar.w2 /*/(1.+(rp.dcpar.eps-1.)/rp.dcpar.Om0)/2.*/
+        ofile << "\t" << std::scientific << rp.dcpar.w2
               << "\t" << H_w2 << "\t" << std::fixed << probability;
     }
     

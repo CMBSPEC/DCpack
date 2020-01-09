@@ -8,6 +8,7 @@
 #include <string.h>
 #include <iomanip>
 #include <tuple>
+#include <stdio.h>
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -609,13 +610,13 @@ bool splineval(std::vector <SplineSet> coeff, double x, double &y){
 //========================================================================================
 // OUTPUT FORMATTING
 //========================================================================================
-void printerror(std::string errmsg)
+void printerror(std::string errmsg, std::ostream &out)
 {
     std::stringstream text;
     
     text << "ERROR: " << errmsg << std::endl << std::endl;
     
-    std::cerr << text.str();
+    out << text.str();
 }
 
 //---------------------------------------------------------------------------------------
@@ -696,4 +697,25 @@ std::string remove_extension(const std::string& filename) {
 //If the extension of your file was anything else you automatically lost the right
 //to complain about the bad formatting that was generated.
 }
+
+//----------------------------------------------------------------------------------------
+bool is_empty(std::ifstream& pFile)
+{
+    return pFile.peek() == std::ifstream::traits_type::eof();
+}
+
+//----------------------------------------------------------------------------------------
+bool delete_file(std::string fname)
+{
+    if(remove(fname.c_str()) != 0)
+    {
+        std::stringstream em;
+        em << "Error deleting file \"" << fname << "\"";
+        printerror(em.str());
+        return true;
+    }
+    
+    return false;
+}
+
 
