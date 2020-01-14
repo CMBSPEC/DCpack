@@ -39,7 +39,7 @@ class runparams
     double shy = 2.;
     
 //number of sample points to produce the plots
-    int num_points = 10;
+    int num_w2 = 10;
 //number of iterations to produce the plots
     int iterations = 1;
     
@@ -47,12 +47,13 @@ class runparams
     int num_threads = 1;
 
 //number of parameters points for tables calculation
-    int num_w2= 100;
     int num_Om0= 100;
     int Om0_ind_min= 0;
     int Om0_ind_max= num_Om0-1;
     
-    int num_p= 1;
+    int num_p_below= 1;
+    int num_p_above= 1;
+    int num_p_middl= 1;
     int p_ind= 0;
 //number of nodes and node selection for table calculation
     int tranches=1;
@@ -68,6 +69,9 @@ class runparams
     bool deduce_eps();
     bool deduce_beta();
     bool deduce_eps_beta();
+    
+    bool determine_photon_energy(int i);
+    double get_w2_max();
     
     bool preparefiles(std::ofstream & of_1phKern);
     bool preparescriptfiles();

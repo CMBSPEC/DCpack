@@ -23,6 +23,11 @@ extern int label_photons;
 extern const double DC_FUN_W2SOFT, DC_FUN_eHARD;
 extern const double DC_FUN_EPSREL, DC_FUN_EPSABS;
 
+const double p_crit_2_solutions = 0.174155;
+const double p_crit_change_solutions = 0.188043;
+const double p_crit_no_solutions = 0.189340;
+
+
 //========================================================================================
 // STANDARD
 //========================================================================================
@@ -111,7 +116,7 @@ bool runmode_standard(runparams &rp)
             w2_min = std::max(w2_min, 0.995*temp_min);
             w2_max = 1.0005*temp_min;
 
-            rp.num_points = 200;
+            rp.num_w2 = 200;
             rp.iterations = 1;
         }
         else if(do_zoom_l)
@@ -121,7 +126,7 @@ bool runmode_standard(runparams &rp)
 
             w2_min = std::max(w2_min, 0.995*w2_max);
 
-            rp.num_points = 100;
+            rp.num_w2 = 100;
             rp.iterations = 1;
         }
             
@@ -137,10 +142,10 @@ bool runmode_standard(runparams &rp)
         
         if(!is_log_w)
         {
-            for(int i=0; i< rp.num_points; i++)
+            for(int i=0; i< rp.num_w2; i++)
     //        for(int i=rp.num_points -1; i>= 0; i--)
             {
-                double w2 = (w2_max - w2_min)/(double(rp.num_points) - 1.) * double(i) 
+                double w2 = (w2_max - w2_min)/(double(rp.num_w2) - 1.) * double(i) 
                             + w2_min;
                 new_w2_batch.push_back(w2);
             }
@@ -148,8 +153,8 @@ bool runmode_standard(runparams &rp)
         else if(do_zoom || do_zoom_l)
         {
             double fine = (w2_max-w2_min);
-            double spacing = pow(fine, 1./(double(rp.num_points) - 1.));
-            for(int i=0; i< 2.*rp.num_points; i++)
+            double spacing = pow(fine, 1./(double(rp.num_w2) - 1.));
+            for(int i=0; i< 2.*rp.num_w2; i++)
             {
                 double w2 = w2_max - fine * pow(spacing,i);
                 new_w2_batch.push_back(w2);
@@ -157,8 +162,8 @@ bool runmode_standard(runparams &rp)
         }   
         else
         {
-            double spacing = pow(w2_min/w2_max, 1./(double(rp.num_points) - 1.));
-            for(int i=0; i< rp.num_points; i++)
+            double spacing = pow(w2_min/w2_max, 1./(double(rp.num_w2) - 1.));
+            for(int i=0; i< rp.num_w2; i++)
             {
                 double w2 = w2_max * pow(spacing,i);
                 new_w2_batch.push_back(w2);
@@ -181,7 +186,7 @@ bool runmode_standard(runparams &rp)
 //I loop over the number of iterations
     int iter = 0;
     int counter = 1;
-    int total_iterations = rp.num_points * pow(5./3., rp.iterations-1);
+    int total_iterations = rp.num_w2 * pow(5./3., rp.iterations-1);
     while(true)
     {
 //I loop over the new batch of points and perform the integration
@@ -332,13 +337,15 @@ bool runmode_generate_scripts(runparams& rp)
     scriptfile << "cd ..\n\n";
     
     if(rp.num_Om0 % rp.num_threads > 0) np_per_thread++;
+    
+    int num_total_p = rp.num_p_below + rp.num_p_middl + rp.num_p_above;
 
-    int np_per_tranche = rp.num_p/rp.tranches;
-    int reminder_start = std::min(rp.num_p % rp.tranches, rp.node_num-1);
-    int reminder_end = std::min(rp.num_p % rp.tranches, rp.node_num);
+    int np_per_tranche = num_total_p/rp.tranches;
+    int reminder_start = std::min(num_total_p % rp.tranches, rp.node_num-1);
+    int reminder_end = std::min(num_total_p % rp.tranches, rp.node_num);
     
     int num_p_tranche_start= (np_per_tranche*(rp.node_num-1))+reminder_start;
-    int num_p_tranche_end= ((rp.tranches==rp.node_num) ? rp.num_p :
+    int num_p_tranche_end= ((rp.tranches==rp.node_num) ? num_total_p :
                                                          np_per_tranche*rp.node_num + reminder_end);
     
     for(int i= num_p_tranche_start; i< num_p_tranche_end; i++)
@@ -357,7 +364,9 @@ bool runmode_generate_scripts(runparams& rp)
             
             parfile << "p_min = " << rp.p_min << "\n"
                     << "p_max = " << rp.p_max << "\n"
-                    << "num_p = " << rp.num_p << "\n"
+                    << "num_p below p_crit1 = "   << rp.num_p_below << "\n"
+                    << "num_p between p_crits = " << rp.num_p_middl << "\n"
+                    << "num_p above p_crit2 = "   << rp.num_p_above << "\n"
 //             parfile << "p_ind_min = " << num_p_tranche_start << "\n"
 //                     << "p_ind_max = " << num_p_tranche_end << "\n";
                     << "p_ind = " << i << "\n\n";
@@ -372,7 +381,7 @@ bool runmode_generate_scripts(runparams& rp)
                     
             parfile << "wmin = " << rp.dcpar.wmin << "\n";
             
-            parfile << "num_w2 = " << rp.num_points << "\n";
+            parfile << "num_w2 = " << rp.num_w2 << "\n";
             
             parfile.close();
                     
@@ -384,10 +393,29 @@ bool runmode_generate_scripts(runparams& rp)
                    << "wait\n\n"
                    << "echo done\necho formatting files\n"
                    << "cd output/OUTPUT_" + rp.f_name + "\n"
+                   
                    << "rm p_" +itoa_with_padding(i,4) + ".dat\n"
+                   << "rm p_" +itoa_with_padding(i,4) + "_lOmCSm.dat\n"
+                   << "rm p_" +itoa_with_padding(i,4) + "_gOmCSm.dat\n"
+                   
+//                    << "if [ -f p_" + itoa_with_padding(i,4) + "_Om0_* ]; then\n"
                    << "cat p_" + itoa_with_padding(i,4) + "_Om0_* >> "
-                   << "p_" +itoa_with_padding(i,4) + ".dat\n"
+                   << "p_" +itoa_with_padding(i,4) + ".dat\n" 
+//                    << "fi\n"
                    << "rm p_" + itoa_with_padding(i,4) + "_Om0_*\n\n"
+                   
+//                    << "if [ -f below_p_" + itoa_with_padding(i,4) + "_Om0_* ]; then\n"
+                   << "cat below_p_" + itoa_with_padding(i,4) + "_Om0_* >> "
+                   << "p_" +itoa_with_padding(i,4) + "_lOmCSm.dat\n" 
+//                    << "fi\n"
+                   << "rm below_p_" + itoa_with_padding(i,4) + "_Om0_*\n\n"
+                   
+//                    << "if [ -f above_p_" + itoa_with_padding(i,4) + "_Om0_* ]; then\n"
+                   << "cat above_p_" + itoa_with_padding(i,4) + "_Om0_* >> "
+                   << "p_" +itoa_with_padding(i,4) + "_gOmCSm.dat\n" 
+//                    << "fi\n"
+                   << "rm above_p_" + itoa_with_padding(i,4) + "_Om0_*\n\n"
+                   
                    << "cd ../../\n"
                    << "echo done\n"
                    << "\n#------------------------------------------------\n";
@@ -405,11 +433,56 @@ bool runmode_generate_scripts(runparams& rp)
 bool runmode_multithread_split(runparams& rp)
 {
     label_photons = 1;
-
-//open output file
-    std::ofstream ofile(rp.table_opath + rp.table_ofile);
     
-//open error message file
+// open output file -------------------------------------------------------------------
+    std::ofstream ofile1, ofile2, ofile3;
+    
+// determine electron energy ----------------------------------------------------------
+    int num_total_p = rp.num_p_below + rp.num_p_middl + rp.num_p_above;
+    if(num_total_p == 1 && rp.p_min == rp.p_max)
+    {
+        rp.dcpar.p_mom = rp.p_min;
+        ofile1.open(rp.table_opath + rp.table_ofile);
+    }
+    else if(num_total_p == 1)
+    {
+        printerror("with a single p p_min and p_max have to coincide");
+        return true;
+    }
+    else if(rp.p_min == 0)
+    {
+        printerror("linear sampling in p not implemented");
+    }
+    else if(rp.p_ind < rp.num_p_below)
+    {
+        rp.dcpar.p_mom = rp.p_min * pow(p_crit_2_solutions * .9999 /rp.p_min,
+                                        double(rp.p_ind)/double(rp.num_p_below-1));
+        ofile1.open(rp.table_opath +        rp.table_ofile);
+        ofile2.open(rp.table_opath + "below_" + rp.table_ofile);
+        ofile3.open(rp.table_opath + "above_" + rp.table_ofile);
+    }    
+    else if(rp.p_ind < rp.num_p_below + rp.num_p_middl)
+    {
+        rp.dcpar.p_mom = p_crit_2_solutions * 1.0001 * pow(p_crit_no_solutions * .9998 // = 0.9999 / 1.0001
+                                                            /p_crit_2_solutions ,
+                                        double(rp.p_ind - rp.num_p_below)/double(rp.num_p_middl-1));
+        ofile1.open(rp.table_opath + rp.table_ofile);
+        rp.num_w2 *= 2;
+    } 
+    else 
+    {
+        rp.dcpar.p_mom = p_crit_no_solutions * 1.0001 * pow(rp.p_max/p_crit_no_solutions/ 1.0001,
+                                        double(rp.p_ind - rp.num_p_below - rp.num_p_middl)/double(rp.num_p_above-1));
+        ofile1.open(rp.table_opath + rp.table_ofile);
+    }
+    
+    if(rp.deduce_eps_beta())
+    {
+        printerror("in runparams::deduce_eps_beta");
+        return true;
+    }
+    
+//open error message file -------------------------------------------------------------
     std::string efname = rp.table_opath + "ERR_" + rp.table_ofile;
     
     std::ofstream efile(efname);
@@ -421,14 +494,70 @@ bool runmode_multithread_split(runparams& rp)
     {
         bool header= Om0_ind==0 ? true : false;
         
-        if(thread_split(Om0_ind, rp, ofile, header, efile))
+        if(rp.determine_photon_energy(Om0_ind))
         {
-            printerror("in thread_split");
+            printerror("in determine_photon_energy");
             return true;
         }
+        
+        double w2_max = rp.get_w2_max();
+        double w_min_constellations = (1.-rp.dcpar.beta)
+                                    /(1.+rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+                                    
+        if(w_min_constellations < w2_max && rp.dcpar.p_mom < p_crit_2_solutions)
+        {
+            if(!ofile2.is_open())
+            {
+                std::stringstream mess;
+                mess << "ofile2 is closed\np= " << rp.dcpar.p_mom 
+                     << "\no= " << rp.dcpar.Om0
+                     << "\nw2_max= " << w2_max
+                     << "\nw2_min_const= " << w_min_constellations;
+                printerror(mess.str());
+                return true;
+            }
+            if(!ofile3.is_open())
+            {
+                printerror("ofile3 is closed");
+                return true;
+            }
+            
+            rp.num_w2 /= 2;
+            if(thread_split(rp.dcpar.wmin, w_min_constellations, rp, ofile2, header, efile)) // before the cusp
+            {
+                printerror("in thread_split below cusp");
+                return true;
+            }
+            
+            if(thread_split(w_min_constellations, w2_max, rp, ofile3, header, efile)) // after the cusp
+            {
+                printerror("in thread_split above cusp");
+                return true;
+            }
+            rp.num_w2 *= 2;
+        }
+        else
+        {
+            if(!ofile1.is_open())
+            {
+                printerror("ofile2 is closed");
+                return true;
+            }
+            if(thread_split(rp.dcpar.wmin, w2_max, rp, ofile1, header, efile))
+            {
+                printerror("in thread_split");
+                return true;
+            }
+        }
+        
     }
     
-    ofile.close();
+    ofile1.close();
+    if(rp.p_ind < rp.num_p_below && num_total_p != 1)
+    {
+        ofile2.close();
+        ofile3.close();
+    }  
     efile.close();
     
 //if error message file is empty it is deleted
@@ -440,69 +569,13 @@ bool runmode_multithread_split(runparams& rp)
 }
 
 //----------------------------------------------------------------------------------------
-bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header,
+bool thread_split(double w2min, double w2max, runparams& rp, std::ofstream &ofile, bool header,
                   std::ofstream &efile)
 {
-// determine electron energy ----------------------------------------------------------
-    if(rp.num_p == 1 && rp.p_min == rp.p_max) rp.dcpar.p_mom = rp.p_min;
-    else if(rp.num_p == 1)
-    {
-        printerror("with a single p p_min and p_max have to coincide");
-        return true;
-    }
-    else if(rp.p_min == 0)
-    {
-        printerror("linear sampling in p not implemented");
-    }
-    else rp.dcpar.p_mom = rp.p_min * pow(rp.p_max/rp.p_min, double(rp.p_ind)/double(rp.num_p-1));
-    
-    if(rp.deduce_eps_beta())
-    {
-        printerror("in runparams::deduce_eps_beta");
-        return true;
-    }
-    
-// determine photon energy ------------------------------------------------------------
-    if(rp.num_Om0 == 1 && rp.om0_min == rp.om0_max) rp.dcpar.Om0 = rp.om0_min;
-    else if(rp.num_Om0 == 1)
-    {
-        printerror("with a single Om0 om0_min and om0_max have to coincide");
-        return true;
-    }
-    else if(rp.om0_min == 0)
-    {
-        printerror("linear sampling in p not implemented");
-    }
-    else rp.dcpar.Om0 = rp.om0_min * pow(rp.om0_max/rp.om0_min, 
-                                         double(Om0_ind)/double(rp.num_Om0-1));
-    
-    if(rp.deduce_eps_beta())
-    {
-        printerror("in runparams::deduce_eps_beta");
-        return true;
-    }
-    
-  
 //========================================================================================
 // SETTING UP THE SAMPLING
 //========================================================================================
-
-//w2 is not only bounded from below: it must also not exceed w_max.
-//If w_crit < 1, w_max is given by the total energy of the initial system,
-//otherwise w_max = w_crit
-        
-    double w_max_constellations = (1.+rp.dcpar.beta)
-                                    /(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
-                                       
-    double w_max_energy =   1. + rp.dcpar.eps /rp.dcpar.Om0 - 1./rp.dcpar.Om0;
-        
-    double w_crit = 0.5*(1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
-        
-    double w2_max = w_crit < 1. ? w_max_energy : w_max_constellations;
-        
-    if(label_photons==1) w2_max /= 2.;
-
-    double spacing = pow(w2_max/rp.dcpar.wmin, 1./(double(rp.num_points) - 1.));
+    double spacing = pow(w2max/w2min, 1./(double(rp.num_w2) - 1.));
     
     if(header)
     {
@@ -511,9 +584,9 @@ bool thread_split(int Om0_ind, runparams& rp, std::ofstream &ofile, bool header,
     }
     ofile << std::setprecision(6) << std::scientific << rp.dcpar.Om0;
     
-    for(int i=0; i< rp.num_points; i++)
+    for(int i=0; i< rp.num_w2; i++)
     {
-        rp.dcpar.w2 = rp.dcpar.wmin * pow(spacing,i);
+        rp.dcpar.w2 = w2min * pow(spacing,i);
     
         double H_w2 = 0.;
         double error = 0.;

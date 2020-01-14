@@ -402,7 +402,7 @@ bool runparams::parser_standard(std::vector<std::string> valid_lines)
         dcpar.Ommin = nan("");
     }
     
-    if(!parser_read(valid_lines, "sampling_points", num_points)) return true;
+    if(!parser_read(valid_lines, "sampling_points", num_w2)) return true;
     if(!parser_read(valid_lines, "iterations", iterations)) return true;
     if(!parser_read(valid_lines, "shy", shy)) return true;
     
@@ -427,7 +427,9 @@ bool runparams::parser_generate_scripts(std::vector<std::string> valid_lines)
 {
     if(!parser_read(valid_lines, "p_min", p_min)) return true;
     if(!parser_read(valid_lines, "p_max", p_max)) return true;
-    if(!parser_read(valid_lines, "num_p", num_p)) return true;
+    if(!parser_read(valid_lines, "num_p below p_crit1",   num_p_below)) return true;
+    if(!parser_read(valid_lines, "num_p between p_crits", num_p_middl)) return true;
+    if(!parser_read(valid_lines, "num_p above p_crit2",   num_p_above)) return true;
     
     if(!parser_read(valid_lines, "om0_min", om0_min)) return true;
     if(!parser_read(valid_lines, "om0_max", om0_max)) return true;
@@ -435,7 +437,7 @@ bool runparams::parser_generate_scripts(std::vector<std::string> valid_lines)
     
     if(!parser_read(valid_lines, "wmin", dcpar.wmin)) return true;
     
-    if(!parser_read(valid_lines, "num_w2", num_points)) return true;
+    if(!parser_read(valid_lines, "num_w2", num_w2)) return true;
     
     if(!parser_read(valid_lines, "number of threads", num_threads)) return true;
     if(!parser_read(valid_lines, "number of nodes", tranches)) return true;
@@ -449,7 +451,9 @@ bool runparams::parser_multithread_split(std::vector<std::string> valid_lines)
 {
     if(!parser_read(valid_lines, "p_min", p_min)) return true;
     if(!parser_read(valid_lines, "p_max", p_max)) return true;
-    if(!parser_read(valid_lines, "num_p", num_p)) return true;
+    if(!parser_read(valid_lines, "num_p below p_crit1",    num_p_below)) return true;
+    if(!parser_read(valid_lines, "num_p between p_crits", num_p_middl)) return true;
+    if(!parser_read(valid_lines, "num_p above p_crit2",    num_p_above)) return true;
     if(!parser_read(valid_lines, "p_ind", p_ind)) return true;
     
     if(!parser_read(valid_lines, "om0_min", om0_min)) return true;
@@ -460,7 +464,7 @@ bool runparams::parser_multithread_split(std::vector<std::string> valid_lines)
     
     if(!parser_read(valid_lines, "wmin", dcpar.wmin)) return true;
     
-    if(!parser_read(valid_lines, "num_w2", num_points)) return true;
+    if(!parser_read(valid_lines, "num_w2", num_w2)) return true;
     
     if(!parser_read(valid_lines, "table path", table_opath)) return true;
     if(!parser_read(valid_lines, "table ofile name", table_ofile)) return true;
@@ -492,6 +496,40 @@ bool runparams::deduce_eps_beta()
     dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom +1.);
     dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
     return false;
+}
+
+bool runparams::determine_photon_energy(int Om0_ind)
+{
+    if(num_Om0 == 1 && om0_min == om0_max) dcpar.Om0 = om0_min;
+    else if(num_Om0 == 1)
+    {
+        printerror("with a single Om0 om0_min and om0_max have to coincide");
+        return true;
+    }
+    else if(om0_min == 0)
+    {
+        printerror("linear sampling in p not implemented");
+    }
+    else dcpar.Om0 = om0_min * pow(om0_max/om0_min, 
+                                         double(Om0_ind)/double(num_Om0-1));
+    
+    return false;
+}
+
+double runparams::get_w2_max()
+{
+    double w_max_constellations = (1.+dcpar.beta)
+                                    /(1.-dcpar.beta + 2.*dcpar.Om0/dcpar.eps);
+                                       
+    double w_max_energy =   1. + dcpar.eps /dcpar.Om0 - 1./dcpar.Om0;
+        
+    double w_crit = 0.5*(1. + dcpar.eps*dcpar.beta - dcpar.eps)/dcpar.Om0;
+        
+    double w2_max = w_crit < 1. ? w_max_energy : w_max_constellations;
+        
+    if(label_photons==1) w2_max /= 2.;
+    
+    return w2_max;
 }
 
 //----------------------------------------------------------------------------------------
@@ -563,7 +601,7 @@ void printsetup(runparams &rp)
                                     rp.dcpar.wmin*rp.dcpar.Om0
                                     ) << std::endl;
     std::cout << "  wmin    = " << rp.dcpar.wmin << std::endl;
-    std::cout << "  number of sample points = " << rp.num_points << std::endl;
+    std::cout << "  number of sample points = " << rp.num_w2 << std::endl;
     std::cout << "  number of iterations = " << rp.iterations << std::endl;
     
     printthickline();
