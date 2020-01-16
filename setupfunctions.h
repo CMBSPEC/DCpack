@@ -70,7 +70,7 @@ class runparams
     bool deduce_beta();
     bool deduce_eps_beta();
     
-    bool determine_photon_energy(int i);
+    bool determine_photon_energy(int i, int region);
     double get_w2_max();
     
     bool preparefiles(std::ofstream & of_1phKern);

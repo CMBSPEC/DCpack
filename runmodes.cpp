@@ -467,7 +467,6 @@ bool runmode_multithread_split(runparams& rp)
                                                             /p_crit_2_solutions ,
                                         double(rp.p_ind - rp.num_p_below)/double(rp.num_p_middl-1));
         ofile1.open(rp.table_opath + rp.table_ofile);
-        rp.num_w2 *= 2;
     } 
     else 
     {
@@ -494,16 +493,41 @@ bool runmode_multithread_split(runparams& rp)
     {
         bool header= Om0_ind==0 ? true : false;
         
-        if(rp.determine_photon_energy(Om0_ind))
+        int bak_num_om= rp.num_Om0;
+        
+        if(rp.dcpar.p_mom > p_crit_2_solutions)
         {
-            printerror("in determine_photon_energy");
-            return true;
+            if(rp.determine_photon_energy(Om0_ind,0))
+            {
+                printerror("in determine_photon_energy");
+                return true;
+            }
         }
+        else if(Om0_ind < ((2*rp.num_Om0)/3))
+        {
+            rp.num_Om0= ((2*rp.num_Om0)/3);
+            if(rp.determine_photon_energy(Om0_ind,1))
+            {
+                printerror("in determine_photon_energy");
+                return true;
+            }
+        }
+        else
+        {
+            rp.num_Om0 -= ((2*rp.num_Om0)/3);
+            if(rp.determine_photon_energy(Om0_ind - ((2*rp.num_Om0)/3),1))
+            {
+                printerror("in determine_photon_energy");
+                return true;
+            }
+        }
+        
+        rp.num_Om0= bak_num_om;
         
         double w2_max = rp.get_w2_max();
         double w_min_constellations = (1.-rp.dcpar.beta)
                                     /(1.+rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
-                                    
+                            
         if(w_min_constellations < w2_max && rp.dcpar.p_mom < p_crit_2_solutions)
         {
             if(!ofile2.is_open())

@@ -498,7 +498,7 @@ bool runparams::deduce_eps_beta()
     return false;
 }
 
-bool runparams::determine_photon_energy(int Om0_ind)
+bool runparams::determine_photon_energy(int Om0_ind, int region)
 {
     if(num_Om0 == 1 && om0_min == om0_max) dcpar.Om0 = om0_min;
     else if(num_Om0 == 1)
@@ -510,8 +510,36 @@ bool runparams::determine_photon_energy(int Om0_ind)
     {
         printerror("linear sampling in p not implemented");
     }
-    else dcpar.Om0 = om0_min * pow(om0_max/om0_min, 
-                                         double(Om0_ind)/double(num_Om0-1));
+    else
+    {
+        double A, B;
+        if(region == 0)
+        {
+            A= om0_min;
+            B= om0_max;
+        }
+        else if(region == 1)
+        {
+            double delta= 4. + dcpar.eps*(4.-7.*dcpar.eps-2.*dcpar.p_mom)
+                             + dcpar.p_mom*(-4.+9.*dcpar.p_mom);
+            
+            double om_crit= (2.-dcpar.eps-3.*dcpar.p_mom + sqrt(delta))/4.;
+            
+            A= om0_min;
+            B= om_crit;
+        }
+        else if(region == 2)
+        {
+            double delta= 4. + dcpar.eps*(4.-7.*dcpar.eps-2.*dcpar.p_mom)
+                             + dcpar.p_mom*(-4.+9.*dcpar.p_mom);
+            
+            double om_crit= (2.-dcpar.eps-3.*dcpar.p_mom + sqrt(delta))/4.;
+            
+            A= om_crit;
+            B= om0_max;
+        }
+        dcpar.Om0 = A * pow(B/A, double(Om0_ind)/double(num_Om0-1));
+    }
     
     return false;
 }
