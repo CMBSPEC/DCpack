@@ -1,7 +1,11 @@
 #include <iostream>
 #include <cmath>
+#include <fstream>
+#include <vector>
 
 #include "InterpolateTables.h"
+#include "GenericFunctions.h"
+#include "Tools/TrilinearInterpolation.h"
 
 interp_tables::interp_tables()
 {
@@ -17,42 +21,120 @@ bool interp_tables::get_wH(double w2, double om0, double p, double &wH)
 {
     table_data *this_tab;
 // depending on the w2, om0, and p, decide which table is needed ----------------------
+// and sets the appropriate limits
     if(p > 0.189340)
     {
         this_tab = &tabD;
-        if(p < 0.189340*1.0001) p = 0.189340*1.0001;
+        
+        p_min = 0.189340*1.0001;
+        p_max = 1.;
+        
+        if(p < p_min) p = p_min;
+        
+        om_min = 1.e-5;
+        om_max = 1.;
+        
+        double eps= sqrt(p*p +1.);
+        double w_crit = 0.5*(1. + p - eps)/om0;
+        w2_max = w_crit < 1. ? 
+                        1. + eps / om0 - 1./om0 : // wmax energy
+                        (eps+p)/(eps-p + 2.*om0); // w_max_constellations
+                        
+        w2_min = 1.e-4;
+        w2_max /= 2.;
     }
     else if(p > 0.174155)
     {
         this_tab = &tabC;
-        if(p > 0.189340*0.9999) p = 0.189340*0.9999;
-        if(p < 0.174155*1.0001) p = 0.174155*1.0001;
+        
+        p_min = 0.174155*1.0001;
+        p_max = 0.189340*0.9999;
+        
+        if(p < p_min) p = p_min;
+        if(p > p_max) p = p_max;
+        
+        om_min = 1.e-5;
+        om_max = 1.;
+        
+        double eps= sqrt(p*p +1.);
+        double w_crit = 0.5*(1. + p - eps)/om0;
+        w2_max = w_crit < 1. ? 
+                        1. + eps / om0 - 1./om0 : // wmax energy
+                        (eps+p)/(eps-p + 2.*om0); // w_max_constellations
+                        
+        w2_min = 1.e-4;
+        w2_max /= 2.;
     }
     else
     {
-        if(p > 0.174155*0.9999) p = 0.174155*0.9999;
+        p_min = 1.e-4;
+        p_max = 0.174155*0.9999; 
+        
+        if(p > p_max) p = p_max;
         
     // In this case I have to load A or Bi depending on om0 ------------------------
         double eps= sqrt(p*p +1.);
-        
         double w_crit = 0.5*(1. + p - eps)/om0;
-        
-        double w2_max = w_crit < 1. ? 
+        w2_max = w_crit < 1. ? 
                         1. + eps / om0 - 1./om0 : // wmax energy
                         (eps+p)/(eps-p + 2.*om0); // w_max_constellations
+
         w2_max /= 2.;
         
         double w_min_constellations = (eps-p)/(eps+p + 2.*om0);
         
-        if(w_min_constellations >= w2_max) this_tab = &tabA;
+        if(w_min_constellations >= w2_max)
+        {
+            this_tab = &tabA;
+            om_min = 1.e-5;
+            om_max = 1.;
+            
+            w2_min = 1.e-4;
+        }
     // In this case I have to load B1 or B2 depending on w2 ------------------------
-        else if(w2 < w_min_constellations) this_tab = &tabBlow;
-        else                               this_tab = &tabBhi;
+        else if(w2 < w_min_constellations)
+        {
+            this_tab = &tabBlow;
+            
+            double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
+            double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
+            
+            om_min = 1.e-5;
+            om_max = om_crit;
+            
+            w2_min = 1.e-4;
+            w2_max = w_min_constellations;
+        }
+        else
+        {
+            this_tab = &tabBhi;
+            
+            double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
+            double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
+            
+            om_min = om_crit;
+            om_max = 1.;
+            
+            w2_min = w_min_constellations;
+        }
     }
 
 // check if the table has been loaded already. If not, do it --------------------------
-    if(!this_tab->is_ready) this_tab->load_data();
+    if(!this_tab->is_ready) 
+        if(this_tab->load_data())
+        {
+            printerror("in table_data::load_data");
+            return true;
+        }
 
+// Determine indeces for interpolation ------------------------------------------------  
+    double i_om = (this_tab->get_num_om()-1.) * log(om0/om_min) / log(om_max/om_min);
+    double i_p =  (this_tab->get_num_p() -1.) * log(p/p_min) / log(p_max/p_min);
+    double i_w2 = (this_tab->get_num_w2()-1.) * log(w2/w2_min) / log(w2_max/w2_min);
+    
+    trilinear_interpolation intrp;
+    
+    intrp.
     
 }
 
@@ -60,6 +142,9 @@ bool interp_tables::get_wH(double w2, double om0, double p, double &wH)
 table_data::table_data(std::string region)
 {
     is_ready= false;
+    
+    num_w2 = 250;
+    num_om = 400;
     
     if(region == "A" || region == "Blow" || region == "Bhi")
     {
@@ -82,7 +167,60 @@ table_data::table_data(std::string region)
 }
 
 //----------------------------------------------------------------------------------------
-bool table_data::load_data(std::string reg)
+bool table_data::load_data()
 {
-    
+    for(int i= p_ind_i; i <= p_ind_f; i++)
+    {
+        std::ifstream file("p_" +itoa_with_padding(i,4) + name_append + ".dat\n");
+        
+        if(name_append != "_lOmCSm" && name_append != "_gOmCSm")
+        {
+            std::string header;
+            getline(file, header);
+            getline(file, header);
+        }
+        
+        while(true)
+        {
+            double dat;
+            file >> dat; // Omega0
+            if(file.eof()) break;
+            
+            for(int col= 0; col < num_w2; col++)
+            {
+                file >> dat; // w2
+                file >> dat; // H_w2
+                
+                data.push_back(dat);
+                
+                file >> dat; // probability
+            }
+        }
+        
+        file.close();
+    }
 }
+
+//----------------------------------------------------------------------------------------
+int table_data::vector_index(int i_p, int i_om, int i_w)
+{
+    return (i_p*num_om + i_om)*num_w2 + i_w;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

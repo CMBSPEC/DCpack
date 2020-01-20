@@ -11,9 +11,9 @@ bool trilinear_interpolation::interpolate(double x, double y, double z, double& 
     
     interp_quad();
     interp_bi();
-    result interp(c0, c1);
+    result = interp(c0, c1);
     
-    return true;    
+    return false;    
 }
 
 //----------------------------------------------------------------------------------------

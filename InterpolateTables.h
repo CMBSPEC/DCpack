@@ -11,10 +11,19 @@ class table_data
     std::vector<double> om0s;
     
     bool load_data();
+
+    int get_num_w2(){  return num_w2;  }
+    int get_num_om(){  return num_om;  }
+    int get_num_p() {  return p_ind_f-p_ind_i+1;  }
+    
+    double get_wH(int i_p, int i_om, int i_w);
     
   private:
     int p_ind_i, p_ind_f;
+    int num_w2, num_om;
     std::string name_append;
+    std::vector<double> data;
+    int vector_index(int i_p, int i_om, int i_w);
 }
 
 
@@ -28,7 +37,9 @@ class interp_tables
   private:
     table_data tabA, tabBlow, tabBhi, tabC, tabD;
     
-    
+    double p_min, p_max;
+    double om_min, om_max;
+    double w2_min, w2_max;
 }
 
 
