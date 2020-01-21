@@ -10,4 +10,6 @@ bool runmode_multithread_split(runparams &rp);
 bool thread_split(double w2min, double w2max, runparams &rp, std::ofstream &ofile, bool header,
                   std::ofstream &efile);
 
+bool runmode_interpolate_tables(runparams &rp);
+
 #endif

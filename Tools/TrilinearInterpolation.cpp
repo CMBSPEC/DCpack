@@ -17,6 +17,21 @@ bool trilinear_interpolation::interpolate(double x, double y, double z, double& 
 }
 
 //----------------------------------------------------------------------------------------
+void trilinear_interpolation::interpolate_normalized_variables(double x,double y,double z,
+                                                               double& result)
+{
+    xd= x;
+    yd= y;
+    zd= z;
+    
+    interp_quad();
+    interp_bi();
+    result = interp(c0, c1);
+    
+    return;
+}
+
+//----------------------------------------------------------------------------------------
 bool trilinear_interpolation::set_internal_variables(double x, double y, double z)
 {
     xd= (x-x0)/(x1-x0);

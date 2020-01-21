@@ -12,6 +12,7 @@
 #include "adaptivesampling.h"
 #include "Patterson.h"
 #include "GenericFunctions.h"
+#include "InterpolateTables.h"
 
 extern bool is_singlew2, is_log_w, do_zoom, do_zoom_l;
 
@@ -312,6 +313,7 @@ bool runmode_standard(runparams &rp)
     return false;
 }
 
+
 //========================================================================================
 // GENERATE SCRIPTS
 //========================================================================================
@@ -426,6 +428,7 @@ bool runmode_generate_scripts(runparams& rp)
     
     return false;
 }
+
 
 //========================================================================================
 // MULTITHREAD SPLIT
@@ -632,6 +635,45 @@ bool thread_split(double w2min, double w2max, runparams& rp, std::ofstream &ofil
     
     return false;
 }
+
+
+//========================================================================================
+// INTERPOLATE TABLES
+//========================================================================================
+bool runmode_interpolate_tables(runparams& rp)
+{
+    while(true)
+    {
+        double p= 0.05;
+        double om= 0.1;
+        double w2= .4;
+        double wH;
+        
+        interp_tables tab;
+        
+        tab.get_wH(p,om,w2,wH);
+        
+        std::cout << wH << std::endl;
+        
+        break;
+    }
+    
+    return false;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

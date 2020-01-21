@@ -1,6 +1,10 @@
 #ifndef GENERICFUNC
 #define GENERICFUNC
 
+#include <iostream>
+#include <vector>
+#include <string>
+
 extern int dbg;
 extern int vrb;
 

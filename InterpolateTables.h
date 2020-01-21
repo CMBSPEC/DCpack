@@ -1,11 +1,17 @@
 #ifndef INTERP_TABLES
 #define INTERP_TABLES
 
+#include <vector>
+#include <string>
+
+class trilinear_interpolation;
+
 class table_data
 {
   public:
+    table_data();
     table_data(std::string region);
-    is_ready= false;
+    bool is_ready;
     
     std::vector<double> ps;
     std::vector<double> om0s;
@@ -16,7 +22,8 @@ class table_data
     int get_num_om(){  return num_om;  }
     int get_num_p() {  return p_ind_f-p_ind_i+1;  }
     
-    double get_wH(int i_p, int i_om, int i_w);
+    void set_trilinear_interpolation(int i_p, int i_om, int i_w, 
+                                     trilinear_interpolation &intrp);
     
   private:
     int p_ind_i, p_ind_f;
@@ -24,15 +31,17 @@ class table_data
     std::string name_append;
     std::vector<double> data;
     int vector_index(int i_p, int i_om, int i_w);
-}
+    double get_wH(int i_p, int i_om, int i_w);
+};
 
+//========================================================================================
 
 class interp_tables
 {
   public:
     interp_tables();
       
-    bool get_wH(double w2, double om0, double p, double &wH);
+    bool get_wH(double p, double om0, double w2, double &wH);
 
   private:
     table_data tabA, tabBlow, tabBhi, tabC, tabD;
@@ -40,8 +49,6 @@ class interp_tables
     double p_min, p_max;
     double om_min, om_max;
     double w2_min, w2_max;
-}
-
-
+};
 
 #endif

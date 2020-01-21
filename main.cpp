@@ -70,6 +70,10 @@ int main(int argc, char *argv[])
     {
         if(runmode_multithread_split(rp)) exit_failure();
     }
+    else if(mode=="interpolate-tables")
+    {
+        if(runmode_interpolate_tables(rp)) exit_failure();
+    }
     else
     {
         if(runmode_standard(rp)) exit_failure();

@@ -5,7 +5,7 @@
 #include <sstream>
 #include <time.h>
 #include <fstream>
-#include <string.h>
+#include <string>
 #include <iomanip>
 #include <tuple>
 #include <stdio.h>

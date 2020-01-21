@@ -3,9 +3,10 @@
 #include <fstream>
 #include <vector>
 
-#include "InterpolateTables.h"
 #include "GenericFunctions.h"
 #include "Tools/TrilinearInterpolation.h"
+#include "InterpolateTables.h"
+
 
 interp_tables::interp_tables()
 {
@@ -17,7 +18,7 @@ interp_tables::interp_tables()
 }
 
 //----------------------------------------------------------------------------------------
-bool interp_tables::get_wH(double w2, double om0, double p, double &wH)
+bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
 {
     table_data *this_tab;
 // depending on the w2, om0, and p, decide which table is needed ----------------------
@@ -128,17 +129,29 @@ bool interp_tables::get_wH(double w2, double om0, double p, double &wH)
         }
 
 // Determine indeces for interpolation ------------------------------------------------  
-    double i_om = (this_tab->get_num_om()-1.) * log(om0/om_min) / log(om_max/om_min);
-    double i_p =  (this_tab->get_num_p() -1.) * log(p/p_min) / log(p_max/p_min);
-    double i_w2 = (this_tab->get_num_w2()-1.) * log(w2/w2_min) / log(w2_max/w2_min);
+    double *i_p_f, *i_om_f, *i_w2_f;
+
+    double i_p =  modf((this_tab->get_num_p() -1.) * log(p/p_min) / log(p_max/p_min),
+                       i_p_f);
+    double i_om = modf((this_tab->get_num_om()-1.) * log(om0/om_min) / log(om_max/om_min),
+                       i_om_f);
+    double i_w2 = modf((this_tab->get_num_w2()-1.) * log(w2/w2_min) / log(w2_max/w2_min),
+                       i_w2_f);
     
     trilinear_interpolation intrp;
     
-    intrp.
+    this_tab->set_trilinear_interpolation((int) i_p, (int) i_om, (int) i_w2, intrp);
     
+    intrp.interpolate_normalized_variables(i_p, i_om, i_w2, wH);
+    
+    return false;    
 }
 
 //========================================================================================
+table_data::table_data()
+{
+}
+
 table_data::table_data(std::string region)
 {
     is_ready= false;
@@ -171,7 +184,7 @@ bool table_data::load_data()
 {
     for(int i= p_ind_i; i <= p_ind_f; i++)
     {
-        std::ifstream file("p_" +itoa_with_padding(i,4) + name_append + ".dat\n");
+        std::ifstream file("Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat\n");
         
         if(name_append != "_lOmCSm" && name_append != "_gOmCSm")
         {
@@ -207,6 +220,33 @@ int table_data::vector_index(int i_p, int i_om, int i_w)
     return (i_p*num_om + i_om)*num_w2 + i_w;
 }
 
+//----------------------------------------------------------------------------------------
+double table_data::get_wH(int i_p, int i_om, int i_w)
+{
+    return data[vector_index(i_p, i_om, i_w)];
+}
+
+//----------------------------------------------------------------------------------------
+void table_data::set_trilinear_interpolation(int i_p, int i_om, int i_w, trilinear_interpolation& intrp)
+{
+//     A.x0= (double) i_p;
+//     A.x1= (double) i_p +1.;
+//     A.y0= (double) i_om;
+//     A.y1= (double) i_om+1.;
+//     A.z0= (double) i_w;
+//     A.z1= (double) i_w +1;
+    
+    intrp.c000= get_wH(i_p   , i_om   , i_w   );
+    intrp.c001= get_wH(i_p   , i_om   , i_w +1);
+    intrp.c010= get_wH(i_p   , i_om +1, i_w   );
+    intrp.c011= get_wH(i_p   , i_om +1, i_w +1);
+    intrp.c100= get_wH(i_p +1, i_om   , i_w   );
+    intrp.c101= get_wH(i_p +1, i_om   , i_w +1);
+    intrp.c110= get_wH(i_p +1, i_om +1, i_w   );
+    intrp.c111= get_wH(i_p +1, i_om +1, i_w +1);
+    
+    return;
+}
 
 
 

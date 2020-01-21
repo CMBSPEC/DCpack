@@ -10,6 +10,7 @@ class trilinear_interpolation
     double c000, c001, c010, c011, c100, c101, c110, c111;
     
     bool interpolate(double x, double y, double z, double &result);
+    void interpolate_normalized_variables(double x, double y, double z, double &result);
     
   private:
     double xd, yd, zd;
@@ -21,6 +22,5 @@ class trilinear_interpolation
     void interp_bi();
     double interp(double a0, double a1);
 };
-
 
 #endif
