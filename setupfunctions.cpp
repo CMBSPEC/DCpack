@@ -538,6 +538,11 @@ bool runparams::determine_photon_energy(int Om0_ind, int region)
             A= om_crit;
             B= om0_max;
         }
+        else
+        {
+            printerror("unexpected region");
+            return true;
+        }
         dcpar.Om0 = A * pow(B/A, double(Om0_ind)/double(num_Om0-1));
     }
     

@@ -42,6 +42,8 @@ class interp_tables
     interp_tables();
       
     bool get_wH(double p, double om0, double w2, double &wH);
+    
+    bool test(){ return tabA.is_ready; }
 
   private:
     table_data tabA, tabBlow, tabBhi, tabC, tabD;

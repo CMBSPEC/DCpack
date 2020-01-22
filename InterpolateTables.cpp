@@ -8,19 +8,23 @@
 #include "InterpolateTables.h"
 
 
-interp_tables::interp_tables()
+interp_tables::interp_tables() : tabA("A"), tabBlow("Blow"), tabBhi("Bhi"), tabC("C"),
+                                 tabD("D")
 {
-    table_data tabA("A");
-    table_data tabBlow("Blow");
-    table_data tabBhi("Bhi");
-    table_data tabC("C");
-    table_data tabD("D");
+//     std::cout << "test tab " << tabA.is_ready << std::endl;
 }
 
 //----------------------------------------------------------------------------------------
 bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
 {
+//     std::cout << tabA.is_ready << std::endl;
+    
     table_data *this_tab;
+    
+    this_tab = &tabA;
+//     std::cout << tabA.is_ready << " " << this_tab->is_ready << std::endl;
+    
+    
 // depending on the w2, om0, and p, decide which table is needed ----------------------
 // and sets the appropriate limits
     if(p > 0.189340)
@@ -32,8 +36,8 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         
         if(p < p_min) p = p_min;
         
-        om_min = 1.e-5;
-        om_max = 1.;
+        om_min = 1.e-4;
+        om_max = 10.;
         
         double eps= sqrt(p*p +1.);
         double w_crit = 0.5*(1. + p - eps)/om0;
@@ -54,8 +58,8 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         if(p < p_min) p = p_min;
         if(p > p_max) p = p_max;
         
-        om_min = 1.e-5;
-        om_max = 1.;
+        om_min = 1.e-4;
+        om_max = 10.;
         
         double eps= sqrt(p*p +1.);
         double w_crit = 0.5*(1. + p - eps)/om0;
@@ -87,8 +91,12 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         if(w_min_constellations >= w2_max)
         {
             this_tab = &tabA;
-            om_min = 1.e-5;
-            om_max = 1.;
+            
+            double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
+            double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
+            
+            om_min = 1.e-4;
+            om_max = om_crit;
             
             w2_min = 1.e-4;
         }
@@ -100,8 +108,8 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
             double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
             double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
             
-            om_min = 1.e-5;
-            om_max = om_crit;
+            om_min = om_crit;
+            om_max = 10.;
             
             w2_min = 1.e-4;
             w2_max = w_min_constellations;
@@ -114,33 +122,55 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
             double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
             
             om_min = om_crit;
-            om_max = 1.;
+            om_max = 10.;
             
             w2_min = w_min_constellations;
         }
     }
 
 // check if the table has been loaded already. If not, do it --------------------------
+//     std::cout << "  load table\n";
+    
     if(!this_tab->is_ready) 
+    {
         if(this_tab->load_data())
         {
             printerror("in table_data::load_data");
             return true;
         }
+        std::cout << "  table loaded" << std::endl;
+    }
+        
+
 
 // Determine indeces for interpolation ------------------------------------------------  
-    double *i_p_f, *i_om_f, *i_w2_f;
+    double i_p_f, i_om_f, i_w2_f;
 
     double i_p =  modf((this_tab->get_num_p() -1.) * log(p/p_min) / log(p_max/p_min),
-                       i_p_f);
+                       &i_p_f);
     double i_om = modf((this_tab->get_num_om()-1.) * log(om0/om_min) / log(om_max/om_min),
-                       i_om_f);
+                       &i_om_f);
     double i_w2 = modf((this_tab->get_num_w2()-1.) * log(w2/w2_min) / log(w2_max/w2_min),
-                       i_w2_f);
+                       &i_w2_f);
+    
+//     std::cout << "  define trilinear_interpolation\n";
+    
+//     std::cout << "    " << this_tab->get_num_om() << std::endl;
+//     std::cout << "    " << om_min << std::endl;
+//     std::cout << "    " << om_max << std::endl;
+//     std::cout << "    " << om0 << std::endl;
     
     trilinear_interpolation intrp;
     
-    this_tab->set_trilinear_interpolation((int) i_p, (int) i_om, (int) i_w2, intrp);
+//     std::cout << "  set trilinear_interpolation\n";
+    
+    this_tab->set_trilinear_interpolation((int) i_p_f, (int) i_om_f, (int) i_w2_f, intrp);
+    
+//     std::cout << "  use trilinear_interpolation\n";
+    
+    printf("    i_p: %f, i_o: %f, i_w: %f\n", i_p_f, i_om_f, i_w2_f);
+    printf("    p:   %f, o:   %f, w:   %f\n", i_p, i_om, i_w2);
+    
     
     intrp.interpolate_normalized_variables(i_p, i_om, i_w2, wH);
     
@@ -156,26 +186,48 @@ table_data::table_data(std::string region)
 {
     is_ready= false;
     
-    num_w2 = 250;
-    num_om = 400;
+//     std::cout << is_ready << " ";
+    
+//     std::cout << num_w2 << std::endl;
     
     if(region == "A" || region == "Blow" || region == "Bhi")
     {
         p_ind_i = 0;
         p_ind_f = 3;
         
-        if      (region == "Blow") name_append = "_lOmCSm";
-        else if (region == "Bhi")  name_append = "_gOmCSm";
+        if      (region == "Blow")
+        {
+            name_append = "_lOmCSm";
+            num_w2 = 125;
+            num_om = 134;
+        }
+        else if (region == "Bhi")
+        {
+            name_append = "_gOmCSm";
+            num_w2 = 125;
+            num_om = 134;
+        }
+        else
+        {
+            num_w2 = 250;
+            num_om = 266;
+        }
     }
     else if(region== "C")
     {
         p_ind_i = 4;
         p_ind_f = 7;
+        
+        num_w2 = 250;
+        num_om = 400;
     }
     else if(region== "D")
     {
         p_ind_i = 8;
         p_ind_f = 12;
+        
+        num_w2 = 250;
+        num_om = 400;
     }
 }
 
@@ -184,34 +236,55 @@ bool table_data::load_data()
 {
     for(int i= p_ind_i; i <= p_ind_f; i++)
     {
-        std::ifstream file("Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat\n");
+        std::ifstream file;
+        file.open("Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat");
+        if(!file.is_open())
+        {
+            printerror("file \"Data/Tables/p_" + itoa_with_padding(i,4) + name_append + ".dat" + "\" could not be opened");
+            return true;
+        }
+        
+//         std::cout << "Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat" << std::endl;
         
         if(name_append != "_lOmCSm" && name_append != "_gOmCSm")
         {
             std::string header;
             getline(file, header);
+//             std::cout << "header here: " << header << std::endl;
             getline(file, header);
+//             std::cout << "header here: " << header << std::endl;
         }
         
         while(true)
         {
             double dat;
             file >> dat; // Omega0
+            
             if(file.eof()) break;
             
+//             std::cout << dat << "\n---------------" << std::endl;
+
             for(int col= 0; col < num_w2; col++)
-            {
+            {                
                 file >> dat; // w2
+//                 std::cout << "\nw2: " << dat << std::endl;
+                
                 file >> dat; // H_w2
+//                 std::cout << "\nwH: " << dat << std::endl;
                 
                 data.push_back(dat);
                 
                 file >> dat; // probability
+//                 std::cout << "\npr: " << dat << std::endl << std::endl;
             }
         }
         
         file.close();
     }
+    
+    is_ready = true;
+    
+    return false;
 }
 
 //----------------------------------------------------------------------------------------
@@ -223,6 +296,9 @@ int table_data::vector_index(int i_p, int i_om, int i_w)
 //----------------------------------------------------------------------------------------
 double table_data::get_wH(int i_p, int i_om, int i_w)
 {
+    std::cout << i_p << " " << i_om << " " << i_w << std::endl;
+    std::cout << data[vector_index(i_p, i_om, i_w)] << std::endl << std::endl;
+    
     return data[vector_index(i_p, i_om, i_w)];
 }
 
@@ -244,6 +320,16 @@ void table_data::set_trilinear_interpolation(int i_p, int i_om, int i_w, triline
     intrp.c101= get_wH(i_p +1, i_om   , i_w +1);
     intrp.c110= get_wH(i_p +1, i_om +1, i_w   );
     intrp.c111= get_wH(i_p +1, i_om +1, i_w +1);
+    
+//     intrp.c000= 0.;
+//     intrp.c001= 1.;
+//     intrp.c010= 2.;
+//     intrp.c011= 3.;
+//     intrp.c100= 4.;
+//     intrp.c101= 5.;
+//     intrp.c110= 6.;
+//     intrp.c111= 7.;
+    
     
     return;
 }
