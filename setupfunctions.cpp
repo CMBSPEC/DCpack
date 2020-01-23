@@ -526,7 +526,7 @@ bool runparams::determine_photon_energy(int Om0_ind, int region)
             double om_crit= (2.-dcpar.eps-3.*dcpar.p_mom + sqrt(delta))/4.;
             
             A= om0_min;
-            B= om_crit;
+            B= om_crit * .9999;
         }
         else if(region == 2)
         {
@@ -535,7 +535,7 @@ bool runparams::determine_photon_energy(int Om0_ind, int region)
             
             double om_crit= (2.-dcpar.eps-3.*dcpar.p_mom + sqrt(delta))/4.;
             
-            A= om_crit;
+            A= om_crit * 1.0001;
             B= om0_max;
         }
         else

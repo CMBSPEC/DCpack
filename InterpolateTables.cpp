@@ -79,54 +79,62 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         
     // In this case I have to load A or Bi depending on om0 ------------------------
         double eps= sqrt(p*p +1.);
-        double w_crit = 0.5*(1. + p - eps)/om0;
-        w2_max = w_crit < 1. ? 
-                        1. + eps / om0 - 1./om0 : // wmax energy
-                        (eps+p)/(eps-p + 2.*om0); // w_max_constellations
-
-        w2_max /= 2.;
         
-        double w_min_constellations = (eps-p)/(eps+p + 2.*om0);
+        double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
+        double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
         
-        if(w_min_constellations >= w2_max)
+        if(om0 < om_crit)
         {
+            if(om0 > om_crit * 0.9999) om0 = om_crit * 0.9999;
+            
+            double w_crit = 0.5*(1. + p - eps)/om0;
+            w2_max = w_crit < 1. ? 
+                            1. + eps / om0 - 1./om0 : // wmax energy
+                            (eps+p)/(eps-p + 2.*om0); // w_max_constellations
+            w2_max /= 2.;
+            
             this_tab = &tabA;
             
-            double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
-            double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
-            
             om_min = 1.e-4;
-            om_max = om_crit;
+            om_max = om_crit * 0.9999;
             
             w2_min = 1.e-4;
         }
     // In this case I have to load B1 or B2 depending on w2 ------------------------
-        else if(w2 < w_min_constellations)
-        {
-            this_tab = &tabBlow;
-            
-            double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
-            double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
-            
-            om_min = om_crit;
-            om_max = 10.;
-            
-            w2_min = 1.e-4;
-            w2_max = w_min_constellations;
-        }
         else
         {
-            this_tab = &tabBhi;
+            if(om0 < om_crit * 1.0001) om0 = om_crit * 1.0001;
             
-            double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
-            double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
+            double w_min_constellations = (eps-p)/(eps+p + 2.*om0);
             
-            om_min = om_crit;
-            om_max = 10.;
+            if(w2 < w_min_constellations)
+            {
+                this_tab = &tabBlow;
+
+                om_min = om_crit * 1.0001;
+                om_max = 10.;
+                
+                w2_min = 1.e-4;
+                w2_max = w_min_constellations;
+            }
+            else
+            {
+                this_tab = &tabBhi;
+                
+                om_min = om_crit * 1.0001;
+                om_max = 10.;
+                
+                w2_min = w_min_constellations;
+                
+                double w_crit = 0.5*(1. + p - eps)/om0;
+                w2_max = w_crit < 1. ? 
+                                1. + eps / om0 - 1./om0 : // wmax energy
+                                (eps+p)/(eps-p + 2.*om0); // w_max_constellations
+                w2_max /= 2.;
+            }
             
-            w2_min = w_min_constellations;
-        }
-    }
+        }//table A or Bi
+    }//table C, D, or A, Bi
 
 // check if the table has been loaded already. If not, do it --------------------------
 //     std::cout << "  load table\n";

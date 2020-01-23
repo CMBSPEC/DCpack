@@ -517,8 +517,9 @@ bool runmode_multithread_split(runparams& rp)
         }
         else
         {
-            rp.num_Om0 -= ((2*rp.num_Om0)/3);
-            if(rp.determine_photon_energy(Om0_ind - ((2*rp.num_Om0)/3),2))
+            rp.num_Om0 -= ((2*bak_num_om)/3);
+            
+            if(rp.determine_photon_energy(Om0_ind - ((2*bak_num_om)/3),2))
             {
                 printerror("in determine_photon_energy");
                 return true;
