@@ -201,7 +201,7 @@ table_data::table_data(std::string region)
     if(region == "A" || region == "Blow" || region == "Bhi")
     {
         p_ind_i = 0;
-        p_ind_f = 3;
+        p_ind_f = 4;
         
         if      (region == "Blow")
         {
@@ -223,16 +223,16 @@ table_data::table_data(std::string region)
     }
     else if(region== "C")
     {
-        p_ind_i = 4;
-        p_ind_f = 7;
+        p_ind_i = 5;
+        p_ind_f = 8;
         
         num_w2 = 250;
         num_om = 400;
     }
     else if(region== "D")
     {
-        p_ind_i = 8;
-        p_ind_f = 12;
+        p_ind_i = 9;
+        p_ind_f = 13;
         
         num_w2 = 250;
         num_om = 400;
