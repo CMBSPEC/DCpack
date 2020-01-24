@@ -7,6 +7,18 @@
 #include "Tools/TrilinearInterpolation.h"
 #include "InterpolateTables.h"
 
+const int NUM_OM = 500;
+const int NUM_W2 = 250;
+const int NUM_P_BL = 20;
+const int NUM_P_BTW = 4;
+const int NUM_P_AB = 20;
+
+const double P_MIN = 1.e-4;
+const double P_MAX = 1.;
+const double O_MIN = 1.e-4;
+const double O_MAX = 10.;
+const double W_MIN = 1.e-4;
+
 
 interp_tables::interp_tables() : tabA("A"), tabBlow("Blow"), tabBhi("Bhi"), tabC("C"),
                                  tabD("D")
@@ -32,12 +44,12 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         this_tab = &tabD;
         
         p_min = 0.189340*1.0001;
-        p_max = 1.;
+        p_max = P_MAX;
         
         if(p < p_min) p = p_min;
         
-        om_min = 1.e-4;
-        om_max = 10.;
+        om_min = O_MIN;
+        om_max = O_MAX;
         
         double eps= sqrt(p*p +1.);
         double w_crit = 0.5*(1. + p - eps)/om0;
@@ -45,7 +57,7 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
                         1. + eps / om0 - 1./om0 : // wmax energy
                         (eps+p)/(eps-p + 2.*om0); // w_max_constellations
                         
-        w2_min = 1.e-4;
+        w2_min = W_MIN;
         w2_max /= 2.;
     }
     else if(p > 0.174155)
@@ -58,8 +70,8 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         if(p < p_min) p = p_min;
         if(p > p_max) p = p_max;
         
-        om_min = 1.e-4;
-        om_max = 10.;
+        om_min = O_MIN;
+        om_max = O_MAX;
         
         double eps= sqrt(p*p +1.);
         double w_crit = 0.5*(1. + p - eps)/om0;
@@ -67,12 +79,12 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
                         1. + eps / om0 - 1./om0 : // wmax energy
                         (eps+p)/(eps-p + 2.*om0); // w_max_constellations
                         
-        w2_min = 1.e-4;
+        w2_min = W_MIN;
         w2_max /= 2.;
     }
     else
     {
-        p_min = 1.e-4;
+        p_min = P_MIN;
         p_max = 0.174155*0.9999; 
         
         if(p > p_max) p = p_max;
@@ -95,10 +107,10 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
             
             this_tab = &tabA;
             
-            om_min = 1.e-4;
+            om_min = O_MIN;
             om_max = om_crit * 0.9999;
             
-            w2_min = 1.e-4;
+            w2_min = W_MIN;
         }
     // In this case I have to load B1 or B2 depending on w2 ------------------------
         else
@@ -112,9 +124,9 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
                 this_tab = &tabBlow;
 
                 om_min = om_crit * 1.0001;
-                om_max = 10.;
+                om_max = O_MAX;
                 
-                w2_min = 1.e-4;
+                w2_min = W_MIN;
                 w2_max = w_min_constellations;
             }
             else
@@ -122,7 +134,7 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
                 this_tab = &tabBhi;
                 
                 om_min = om_crit * 1.0001;
-                om_max = 10.;
+                om_max = O_MAX;
                 
                 w2_min = w_min_constellations;
                 
@@ -176,8 +188,8 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
     
 //     std::cout << "  use trilinear_interpolation\n";
     
-    printf("    i_p: %f, i_o: %f, i_w: %f\n", i_p_f, i_om_f, i_w2_f);
-    printf("    p:   %f, o:   %f, w:   %f\n", i_p, i_om, i_w2);
+//     printf("i_p: %f, i_o: %f, i_w: %f\n", i_p_f, i_om_f, i_w2_f);
+//     printf("p:   %f, o:   %f, w:   %f\n", i_p, i_om, i_w2);
     
     
     intrp.interpolate_normalized_variables(i_p, i_om, i_w2, wH);
@@ -201,41 +213,41 @@ table_data::table_data(std::string region)
     if(region == "A" || region == "Blow" || region == "Bhi")
     {
         p_ind_i = 0;
-        p_ind_f = 4;
+        p_ind_f = NUM_P_BL -1;
         
         if      (region == "Blow")
         {
             name_append = "_lOmCSm";
-            num_w2 = 125;
-            num_om = 134;
+            num_w2 = NUM_W2 /2;   
+            num_om = NUM_OM - ((2*NUM_OM)/3);
         }
         else if (region == "Bhi")
         {
             name_append = "_gOmCSm";
-            num_w2 = 125;
-            num_om = 134;
+            num_w2 = NUM_W2 /2;   
+            num_om = NUM_OM - ((2*NUM_OM)/3);
         }
         else
         {
-            num_w2 = 250;
-            num_om = 266;
+            num_w2 = NUM_W2;
+            num_om = ((2*NUM_OM)/3);
         }
     }
     else if(region== "C")
     {
-        p_ind_i = 5;
-        p_ind_f = 8;
+        p_ind_i = NUM_P_BL;
+        p_ind_f = NUM_P_BL + NUM_P_BTW -1;
         
-        num_w2 = 250;
-        num_om = 400;
+        num_w2 = NUM_W2;
+        num_om = NUM_OM;
     }
     else if(region== "D")
     {
-        p_ind_i = 9;
-        p_ind_f = 13;
+        p_ind_i = NUM_P_BL + NUM_P_BTW;
+        p_ind_f = NUM_P_BL + NUM_P_BTW + NUM_P_AB -1;
         
-        num_w2 = 250;
-        num_om = 400;
+        num_w2 = NUM_W2;
+        num_om = NUM_OM;
     }
 }
 
@@ -304,8 +316,8 @@ int table_data::vector_index(int i_p, int i_om, int i_w)
 //----------------------------------------------------------------------------------------
 double table_data::get_wH(int i_p, int i_om, int i_w)
 {
-    std::cout << i_p << " " << i_om << " " << i_w << std::endl;
-    std::cout << data[vector_index(i_p, i_om, i_w)] << std::endl << std::endl;
+//     std::cout << i_p << " " << i_om << " " << i_w << std::endl;
+//     std::cout << data[vector_index(i_p, i_om, i_w)] << std::endl << std::endl;
     
     return data[vector_index(i_p, i_om, i_w)];
 }

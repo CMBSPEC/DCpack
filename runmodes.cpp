@@ -668,25 +668,22 @@ bool runmode_interpolate_tables(runparams& rp)
 //     << ((time(0)-start_time)%3600)/60 << "m "
 //     << (((time(0)-start_time)%3600)%60 ) << "s.\n";
     
-    while(true)
+    while(false)
     {
-        double p= 0.014;
-        double om= 0.9;
-        double w2= .00101;
+        double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+        double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+        double w2= 2.e-4 * pow(1./2./2.e-4, rand()/(double)RAND_MAX);
+        
         double wH;
-        
-        
         
 //         std::cout << tab.test() << std::endl;
         
-        std::cout << "table defined\n";
+//         std::cout << "table defined\n";
         
-        std::cout << "Interpolating\n";
+//         std::cout << "Interpolating\n";
         
         tab.get_wH(p,om,w2,wH);
-        
-        std::cout << wH << std::endl;
-        
+               
         
         rp.dcpar.w2 = w2;
         rp.dcpar.Om0= om;
@@ -707,11 +704,63 @@ bool runmode_interpolate_tables(runparams& rp)
             return true;
         }
         
-        std::cout << H_w2 << "\t" << std::fixed << probability << std::endl;
-        if(wH/H_w2-1. > 1.e-4) std::cout << "!!! ATTENZIONE !!! " << wH/H_w2-1. << std::endl ;
+        std::cout << p << " " << om << " " << w2 << " * " << wH << " " << H_w2 << "\t" /*<< std::fixed << probability*/ ;
+        if(wH/H_w2-1. > 1.e-3) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
         
-        break;
+//         std::cout << std::endl;
+    
+        std::cin.get();
     }
+    
+    std::ofstream ofile("test.dat");
+    
+    for(int i= 0; i<10000; i++)
+    {
+        double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+//         double p= 0.08;
+        double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+        double w2= 2.e-4 * pow(1./2./2.e-4, rand()/(double)RAND_MAX);
+        
+        double wH;
+        
+//         std::cout << tab.test() << std::endl;
+        
+//         std::cout << "table defined\n";
+        
+//         std::cout << "Interpolating\n";
+        
+        tab.get_wH(p,om,w2,wH);
+               
+        
+        rp.dcpar.w2 = w2;
+        rp.dcpar.Om0= om;
+        rp.dcpar.p_mom= p;
+        rp.deduce_eps_beta();
+        
+        rp.dcpar.wmin = 1.e-4;
+        
+        double H_w2 = 0.;
+        double error = 0.;
+        double probability = 0.;
+        int fail = 0;
+        
+        if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+        {
+            probability = 2.;
+            printerror("in DCintegrator");
+            return true;
+        }
+        
+        ofile << p << " " << om << " " << w2 << "  " << wH/H_w2-1. <<  "\n" /*<< std::fixed << probability*/ ;
+//         if(wH/H_w2-1. > 3.e-2) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
+        
+//         std::cout << std::endl;
+    
+//         std::cin.get();
+    }
+    
+    ofile.close();
+    
     
     return false;
 }
