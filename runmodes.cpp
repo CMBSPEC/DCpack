@@ -670,9 +670,13 @@ bool runmode_interpolate_tables(runparams& rp)
     
     while(false)
     {
-        double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
-        double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+//         double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+        double p= .00788;
+//         double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+//         double om= .42 * pow(.98/.42, rand()/(double)RAND_MAX);
+        double om= .74;
         double w2= 2.e-4 * pow(1./2./2.e-4, rand()/(double)RAND_MAX);
+//         double w2= .47;
         
         double wH;
         
@@ -697,6 +701,8 @@ bool runmode_interpolate_tables(runparams& rp)
         double probability = 0.;
         int fail = 0;
         
+        label_photons=1;
+        
         if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
         {
             probability = 2.;
@@ -704,21 +710,24 @@ bool runmode_interpolate_tables(runparams& rp)
             return true;
         }
         
-        std::cout << p << " " << om << " " << w2 << " * " << wH << " " << H_w2 << "\t" /*<< std::fixed << probability*/ ;
-        if(wH/H_w2-1. > 1.e-3) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
+        std::cout << p << " " << om << " " << w2 << " * " << wH << " " << H_w2 << "\t" << std::fixed << probability ;
+        if(fabs(wH/H_w2-1.) > 1.e-3) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
         
 //         std::cout << std::endl;
     
         std::cin.get();
     }
     
+//     std::ofstream ofile("test_p0.08.dat");
     std::ofstream ofile("test.dat");
     
     for(int i= 0; i<10000; i++)
     {
-        double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
-//         double p= 0.08;
-        double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+//         double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+        double p= .00788;
+//         double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+//         double om= .42 * pow(.98/.42, rand()/(double)RAND_MAX);
+        double om= .5;
         double w2= 2.e-4 * pow(1./2./2.e-4, rand()/(double)RAND_MAX);
         
         double wH;
@@ -744,6 +753,8 @@ bool runmode_interpolate_tables(runparams& rp)
         double probability = 0.;
         int fail = 0;
         
+        label_photons=1;
+        
         if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
         {
             probability = 2.;
@@ -751,7 +762,8 @@ bool runmode_interpolate_tables(runparams& rp)
             return true;
         }
         
-        ofile << p << " " << om << " " << w2 << "  " << wH/H_w2-1. <<  "\n" /*<< std::fixed << probability*/ ;
+        if(probability < 0.01)
+        ofile << p << " " << om << " " << w2 << "  " << wH/H_w2-1. << "  " << wH << "  " << H_w2 << " " << probability << "\n" /*<< std::fixed << probability*/ ;
 //         if(wH/H_w2-1. > 3.e-2) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
         
 //         std::cout << std::endl;

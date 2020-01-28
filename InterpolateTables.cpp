@@ -5,13 +5,14 @@
 
 #include "GenericFunctions.h"
 #include "Tools/TrilinearInterpolation.h"
+#include "Tools/TricubicInterpolation.h"
 #include "InterpolateTables.h"
 
-const int NUM_OM = 500;
-const int NUM_W2 = 250;
-const int NUM_P_BL = 20;
+const int NUM_OM = 100;
+const int NUM_W2 = 100;
+const int NUM_P_BL = 66;
 const int NUM_P_BTW = 4;
-const int NUM_P_AB = 20;
+const int NUM_P_AB = 30;
 
 const double P_MIN = 1.e-4;
 const double P_MAX = 1.;
@@ -161,11 +162,18 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         std::cout << "  table loaded" << std::endl;
     }
         
-
+// Interpolate ------------------------------------------------------------------------
+//     wH= this_tab->tricubic_interpolation(
+//                     (this_tab->get_num_p() -1.) * log(p/p_min) / log(p_max/p_min),
+//                     (this_tab->get_num_om()-1.) * log(om0/om_min) / log(om_max/om_min),
+//                     (this_tab->get_num_w2()-1.) * log(w2/w2_min) / log(w2_max/w2_min)
+//                                         );
+        
+        
 
 // Determine indeces for interpolation ------------------------------------------------  
     double i_p_f, i_om_f, i_w2_f;
-
+// 
     double i_p =  modf((this_tab->get_num_p() -1.) * log(p/p_min) / log(p_max/p_min),
                        &i_p_f);
     double i_om = modf((this_tab->get_num_om()-1.) * log(om0/om_min) / log(om_max/om_min),
@@ -277,7 +285,7 @@ bool table_data::load_data()
         
         while(true)
         {
-            double dat;
+            double dat, prob;
             file >> dat; // Omega0
             
             if(file.eof()) break;
@@ -292,10 +300,18 @@ bool table_data::load_data()
                 file >> dat; // H_w2
 //                 std::cout << "\nwH: " << dat << std::endl;
                 
-                data.push_back(dat);
-                
-                file >> dat; // probability
+                file >> prob; // probability
 //                 std::cout << "\npr: " << dat << std::endl << std::endl;
+
+                if(prob > 0.01)
+                {
+                    data.push_back(0.);
+                }
+                else 
+                {
+//                     std::cout << prob << std::endl;
+                    data.push_back(dat);
+                }
             }
         }
         
@@ -354,15 +370,147 @@ void table_data::set_trilinear_interpolation(int i_p, int i_om, int i_w, triline
     return;
 }
 
-
-
-
-
-
-
-
-
-
+//----------------------------------------------------------------------------------------
+double table_data::tricubic_interpolation(double p, double o, double w)
+{
+    double w0, w1, w2, w3;
+    double o0, o1, o2, o3;
+    double p0, p1, p2, p3;
+    
+    w= modf(w, &w1);
+    o= modf(o, &o1);
+    p= modf(p, &p1);
+    
+    w0= w1==0? 0 : w1-1;
+    o0= o1==0? 0 : o1-1;
+    p0= p1==0? 0 : p1-1;
+    
+    w2= w1+1;
+    o2= o1+1;
+    p2= p1+1;
+    
+    w3= w2==num_w2? w2 : w2+1;
+    o3= o2==num_om? o2 : o2+1;
+    p3= p2==(p_ind_f-p_ind_i+1)? p2 : p2+1;
+    
+    double pino[4][4][4]=
+    {
+        {
+            {   
+                get_wH(p0, o0, w0),
+                get_wH(p0, o0, w1),
+                get_wH(p0, o0, w2),
+                get_wH(p0, o0, w3),
+            },
+            {
+                get_wH(p0, o1, w0),
+                get_wH(p0, o1, w1),
+                get_wH(p0, o1, w2),
+                get_wH(p0, o1, w3),
+            },
+            {
+                get_wH(p0, o2, w0),
+                get_wH(p0, o2, w1),
+                get_wH(p0, o2, w2),
+                get_wH(p0, o2, w3),
+            },
+            {
+                get_wH(p0, o3, w0),
+                get_wH(p0, o3, w1),
+                get_wH(p0, o3, w2),
+                get_wH(p0, o3, w3),
+            }
+        },
+        {
+            {   
+                get_wH(p1, o0, w0),
+                get_wH(p1, o0, w1),
+                get_wH(p1, o0, w2),
+                get_wH(p1, o0, w3),
+            },
+            {
+                get_wH(p1, o1, w0),
+                get_wH(p1, o1, w1),
+                get_wH(p1, o1, w2),
+                get_wH(p1, o1, w3),
+            },
+            {
+                get_wH(p1, o2, w0),
+                get_wH(p1, o2, w1),
+                get_wH(p1, o2, w2),
+                get_wH(p1, o2, w3),
+            },
+            {
+                get_wH(p1, o3, w0),
+                get_wH(p1, o3, w1),
+                get_wH(p1, o3, w2),
+                get_wH(p1, o3, w3),
+            }
+        },
+        {
+            {   
+                get_wH(p2, o0, w0),
+                get_wH(p2, o0, w1),
+                get_wH(p2, o0, w2),
+                get_wH(p2, o0, w3),
+            },
+            {
+                get_wH(p2, o1, w0),
+                get_wH(p2, o1, w1),
+                get_wH(p2, o1, w2),
+                get_wH(p2, o1, w3),
+            },
+            {
+                get_wH(p2, o2, w0),
+                get_wH(p2, o2, w1),
+                get_wH(p2, o2, w2),
+                get_wH(p2, o2, w3),
+            },
+            {
+                get_wH(p2, o3, w0),
+                get_wH(p2, o3, w1),
+                get_wH(p2, o3, w2),
+                get_wH(p2, o3, w3),
+            }
+        },
+        {
+            {   
+                get_wH(p3, o0, w0),
+                get_wH(p3, o0, w1),
+                get_wH(p3, o0, w2),
+                get_wH(p3, o0, w3),
+            },
+            {
+                get_wH(p3, o1, w0),
+                get_wH(p3, o1, w1),
+                get_wH(p3, o1, w2),
+                get_wH(p3, o1, w3),
+            },
+            {
+                get_wH(p3, o2, w0),
+                get_wH(p3, o2, w1),
+                get_wH(p3, o2, w2),
+                get_wH(p3, o2, w3),
+            },
+            {
+                get_wH(p3, o3, w0),
+                get_wH(p3, o3, w1),
+                get_wH(p3, o3, w2),
+                get_wH(p3, o3, w3),
+            }
+        }
+    };
+    
+    
+//     std::cout << "------------------\n" << p << " " << o << " " << w << std::endl;
+//     
+//     std::cout << pino[1][1][1] << " " << pino[1][1][2] << std::endl
+//               << pino[1][2][1] << " " << pino[1][2][2] << std::endl
+//               << pino[2][1][1] << " " << pino[2][1][2] << std::endl
+//               << pino[2][2][1] << " " << pino[2][2][2] << std::endl << std::endl;
+    
+    return tricubicInterpolate(pino, p, o, w);
+}
 
 
 

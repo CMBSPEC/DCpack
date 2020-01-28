@@ -25,6 +25,8 @@ class table_data
     void set_trilinear_interpolation(int i_p, int i_om, int i_w, 
                                      trilinear_interpolation &intrp);
     
+    double tricubic_interpolation(double i_p, double i_om, double i_w);
+    
   private:
     int p_ind_i, p_ind_f;
     int num_w2, num_om;
