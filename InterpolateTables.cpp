@@ -262,6 +262,8 @@ table_data::table_data(std::string region)
 //----------------------------------------------------------------------------------------
 bool table_data::load_data()
 {
+    double pp=0., tt=0.;
+    
     for(int i= p_ind_i; i <= p_ind_f; i++)
     {
         std::ifstream file;
@@ -306,17 +308,20 @@ bool table_data::load_data()
                 if(prob > 0.01)
                 {
                     data.push_back(0.);
+                    pp++;
                 }
                 else 
                 {
 //                     std::cout << prob << std::endl;
                     data.push_back(dat);
                 }
+                tt++;
             }
         }
         
         file.close();
     }
+    std::cout << "fail= " << (pp/tt) << "\n";
     
     is_ready = true;
     

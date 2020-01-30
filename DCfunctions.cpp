@@ -21,7 +21,7 @@ using boost::math::spherical_harmonic_r;
 #define DC_FUN_NUMCORES 1
 #define DC_FUN_POINTS_PER_CORE 200000
 
-extern const double DC_FUN_EPSREL = 3.e-4;
+extern const double DC_FUN_EPSREL = .9e-4; //3.e-4;
 extern const double DC_FUN_EPSABS = 1.e-15;
 extern const double DC_FUN_W2SOFT = 1.e-4;//fine tuned value, should be fine in most cases
 extern const double DC_FUN_eHARD = 1.e6; //[TODO] fine tune this value
