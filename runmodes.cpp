@@ -603,7 +603,13 @@ bool thread_split(double w2min, double w2max, runparams& rp, std::ofstream &ofil
 //========================================================================================
 // SETTING UP THE SAMPLING
 //========================================================================================
-    double spacing = pow(w2max/w2min, 1./(double(rp.num_w2) - 1.));
+    int num_log = int(rp.num_w2*.66);
+    int num_int = rp.num_w2 - num_log;
+    
+    double loglintransition = (w2max+w2min)/2.;
+    
+    double log_spacing = pow(loglintransition/w2min, 1./(double(num_log) - 1.));
+    double lin_spacing = (w2max-loglintransition)/double(num_int);
     
     if(header)
     {
@@ -614,8 +620,9 @@ bool thread_split(double w2min, double w2max, runparams& rp, std::ofstream &ofil
     
     for(int i=0; i< rp.num_w2; i++)
     {
-        rp.dcpar.w2 = w2min * pow(spacing,i);
-    
+        if(i < num_log) rp.dcpar.w2= w2min * pow(log_spacing,i);
+        else rp.dcpar.w2= loglintransition + lin_spacing*(i-num_log+1);        
+        
         double H_w2 = 0.;
         double error = 0.;
         double probability = 0.;
@@ -724,10 +731,12 @@ bool runmode_interpolate_tables(runparams& rp)
     for(int i= 0; i<10000; i++)
     {
 //         double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
-        double p= .00788;
+        double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
+//         double p= .00788;
 //         double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+        double om= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
 //         double om= .42 * pow(.98/.42, rand()/(double)RAND_MAX);
-        double om= .5;
+//         double om= .5;
         double w2= 2.e-4 * pow(1./2./2.e-4, rand()/(double)RAND_MAX);
         
         double wH;
