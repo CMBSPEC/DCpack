@@ -677,11 +677,11 @@ bool runmode_interpolate_tables(runparams& rp)
     
     while(false)
     {
-//         double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
-        double p= .00788;
-//         double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+        double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+//         double p= .00788;
+        double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
 //         double om= .42 * pow(.98/.42, rand()/(double)RAND_MAX);
-        double om= .74;
+//         double om= .74;
         double w2= 2.e-4 * pow(1./2./2.e-4, rand()/(double)RAND_MAX);
 //         double w2= .47;
         
@@ -730,14 +730,21 @@ bool runmode_interpolate_tables(runparams& rp)
     
     for(int i= 0; i<10000; i++)
     {
-//         double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
-        double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
-//         double p= .00788;
-//         double om= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
+        double p= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
+//         double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
+//         double p= .00419;
+        
+//         double om= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
         double om= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
-//         double om= .42 * pow(.98/.42, rand()/(double)RAND_MAX);
-//         double om= .5;
-        double w2= 2.e-4 * pow(1./2./2.e-4, rand()/(double)RAND_MAX);
+//         double om= .72;
+        
+        double eps= sqrt(p*p +1.);
+        double w_crit = 0.5*(1. + p - eps)/om;
+        double w2_max = w_crit < 1. ? 
+                        1. + eps / om - 1./om : // wmax energy
+                        (eps+p)/(eps-p + 2.*om); // w_max_constellations
+        
+        double w2= 2.e-4 * pow(w2_max/2.e-4, rand()/(double)RAND_MAX);
         
         double wH;
         
@@ -771,7 +778,7 @@ bool runmode_interpolate_tables(runparams& rp)
             return true;
         }
         
-        if(probability < 0.01)
+        if(probability < 1.e-18)
         ofile << p << " " << om << " " << w2 << "  " << wH/H_w2-1. << "  " << wH << "  " << H_w2 << " " << probability << "\n" /*<< std::fixed << probability*/ ;
 //         if(wH/H_w2-1. > 3.e-2) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
         
@@ -786,7 +793,28 @@ bool runmode_interpolate_tables(runparams& rp)
     return false;
 }
 
+//========================================================================================
+// INTERPOLATE TABLES
+//========================================================================================
+bool runmode_consolidate_tables(runparams& rp)
+{
+    std::cout << "define table:\n";
+        
+    consolidate_table_data tabA("A"), tabBlow("Blow"), tabBhi("Bhi"), tabC("C"), tabD("D");
 
+    tabA.consolidate();
+    std::cout << "A: OK" << std::endl << std::endl;
+    tabBlow.consolidate();
+    std::cout << "Bh: OK" << std::endl << std::endl;
+    tabBhi.consolidate();
+    std::cout << "Bl: OK" << std::endl << std::endl;
+    tabC.consolidate();
+    std::cout << "C: OK" << std::endl << std::endl;
+    tabD.consolidate();
+    std::cout << "D: OK" << std::endl << std::endl;
+    
+    return false;
+}
 
 
 

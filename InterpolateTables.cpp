@@ -7,6 +7,7 @@
 #include "Tools/TrilinearInterpolation.h"
 #include "Tools/TricubicInterpolation.h"
 #include "InterpolateTables.h"
+#include <iomanip>
 
 const int NUM_OM = 100;
 const int NUM_W2 = 100;
@@ -30,13 +31,7 @@ interp_tables::interp_tables() : tabA("A"), tabBlow("Blow"), tabBhi("Bhi"), tabC
 //----------------------------------------------------------------------------------------
 bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
 {
-//     std::cout << tabA.is_ready << std::endl;
-    
     table_data *this_tab;
-    
-    this_tab = &tabA;
-//     std::cout << tabA.is_ready << " " << this_tab->is_ready << std::endl;
-    
     
 // depending on the w2, om0, and p, decide which table is needed ----------------------
 // and sets the appropriate limits
@@ -129,6 +124,8 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
                 
                 w2_min = W_MIN;
                 w2_max = w_min_constellations;
+                
+//                 printf("Blow\n");
             }
             else
             {
@@ -144,6 +141,8 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
                                 1. + eps / om0 - 1./om0 : // wmax energy
                                 (eps+p)/(eps-p + 2.*om0); // w_max_constellations
                 w2_max /= 2.;
+                
+//                 printf("Blow\n");
             }
             
         }//table A or Bi
@@ -173,13 +172,30 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
 
 // Determine indeces for interpolation ------------------------------------------------  
     double i_p_f, i_om_f, i_w2_f;
-// 
+
     double i_p =  modf((this_tab->get_num_p() -1.) * log(p/p_min) / log(p_max/p_min),
                        &i_p_f);
     double i_om = modf((this_tab->get_num_om()-1.) * log(om0/om_min) / log(om_max/om_min),
                        &i_om_f);
-    double i_w2 = modf((this_tab->get_num_w2()-1.) * log(w2/w2_min) / log(w2_max/w2_min),
+// w2 is sampled in loglin so it requires a bit more work
+    double loglintransition = (w2_max+w2_min)/2.;
+    double i_w2;
+    
+    int num_log = int(this_tab->get_num_w2()*.66);
+    
+    if(w2 < loglintransition) //log sampling
+    {
+        i_w2 = modf((num_log-1.) * log(w2/w2_min) / log(loglintransition/w2_min),
                        &i_w2_f);
+        
+    }
+    else //linear sampling
+    {
+        int num_int = this_tab->get_num_w2() - num_log;
+        
+        i_w2 = modf((w2-loglintransition)/(w2_max-loglintransition) * num_int + num_log-1,
+                    &i_w2_f);
+    }
     
 //     std::cout << "  define trilinear_interpolation\n";
     
@@ -196,6 +212,7 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
     
 //     std::cout << "  use trilinear_interpolation\n";
     
+//     printf("v_p: %f, v_o: %f, v_w: %f\n", p, om0, w2);
 //     printf("i_p: %f, i_o: %f, i_w: %f\n", i_p_f, i_om_f, i_w2_f);
 //     printf("p:   %f, o:   %f, w:   %f\n", i_p, i_om, i_w2);
     
@@ -305,7 +322,8 @@ bool table_data::load_data()
                 file >> prob; // probability
 //                 std::cout << "\npr: " << dat << std::endl << std::endl;
 
-                if(prob > 0.01)
+//                 if(prob > 0.01)
+                if(prob > 2.)
                 {
                     data.push_back(0.);
                     pp++;
@@ -331,7 +349,8 @@ bool table_data::load_data()
 //----------------------------------------------------------------------------------------
 int table_data::vector_index(int i_p, int i_om, int i_w)
 {
-    return (i_p*num_om + i_om)*num_w2 + i_w;
+    int ind = (i_p*num_om + i_om)*num_w2 + i_w;    
+    return ind;
 }
 
 //----------------------------------------------------------------------------------------
@@ -517,8 +536,256 @@ double table_data::tricubic_interpolation(double p, double o, double w)
     return tricubicInterpolate(pino, p, o, w);
 }
 
+//========================================================================================
+consolidate_table_data::consolidate_table_data(std::string region) : table_data(region)
+{
+}
 
+//----------------------------------------------------------------------------------------
+bool consolidate_table_data::load_data()
+{
+    for(int i= p_ind_i; i <= p_ind_f; i++)
+    {
+        std::ifstream file;
+        file.open("Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat");
+        if(!file.is_open())
+        {
+            printerror("file \"Data/Tables/p_" + itoa_with_padding(i,4) + name_append 
+                       + ".dat" + "\" could not be opened");
+            return true;
+        }
+        
+//         std::cout << "Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat" << std::endl;
+        
+        if(name_append != "_lOmCSm" && name_append != "_gOmCSm")
+        {
+            getline(file, header1);
+//             std::cout << "header here: " << header << std::endl;
+            getline(file, header2);
+//             std::cout << "header here: " << header << std::endl;
+        }
+        
+        while(true)
+        {
+            double dat;
+            file >> dat; // Omega0
+            
+            if(file.eof()) break;
+            
+            om0s.push_back(dat);
+            
+            
+//             std::cout << dat << "\n---------------" << std::endl;
 
+            for(int col= 0; col < num_w2; col++)
+            {                
+                file >> dat; // w2
+//                 std::cout << "\nw2: " << dat << std::endl;
+                
+                w2s.push_back(dat);
+                
+                file >> dat; // H_w2
+//                 std::cout << "\nwH: " << dat << std::endl;
+
+                data.push_back(dat);
+                
+                file >> dat; // probability
+//                 std::cout << "\npr: " << dat << std::endl << std::endl;
+
+                probs.push_back(dat);
+            }
+        }
+        
+        file.close();
+    }
+    
+    is_ready = true;
+    
+    return false;
+}
+
+//----------------------------------------------------------------------------------------
+bool consolidate_table_data::consolidate()
+{
+    load_data();
+    
+    std::cout << "data loaded\n";
+    
+    for(int i_p= 0; i_p <= p_ind_f -p_ind_i; i_p++)
+    {
+        std::ofstream file;
+        file.open("Data/NewTables/p_" +itoa_with_padding(i_p+p_ind_i,4) + name_append + ".dat");
+        if(!file.is_open())
+        {
+            printerror("file \"Data/Tables/p_" + itoa_with_padding(i_p+p_ind_i,4) + name_append + ".dat" + "\" could not be opened");
+            return true;
+        }
+        
+        if(name_append != "_lOmCSm" && name_append != "_gOmCSm")
+        {
+            file << header1 << std::endl;
+            file << header2 << std::endl;
+        }
+        
+//         std::cout << "file open, header ok\n";
+        
+        for(int i_o= 0; i_o < num_om; i_o++)
+        {
+            file << std::setprecision(6) << std::scientific << om0s[num_om*i_p + i_o];
+            
+            for(int i_w= 0; i_w < num_w2; i_w++)
+            {
+//                 std::cout << i_w << " " << num_w2 << std::endl;
+//                 
+//                 std::cout << probs.size() << std::endl;
+//                 std::cout << vector_index(i_p, i_o, i_w)  << std::endl;
+                
+                double max_accepted_prob = 1.e-4;
+                
+                if(probs[vector_index(i_p, i_o, i_w)] > max_accepted_prob)
+                {
+//                     std::cout << "prob high" << std::endl;
+                    
+                    int i_o_m = i_o;
+                    int i_o_p = i_o;
+                    
+                    while(probs[vector_index(i_p, i_o_m, i_w)] > max_accepted_prob)
+                    {
+                        i_o_m--;
+                        if(i_o_m < 0)
+                        {
+                            while(probs[vector_index(i_p, i_o_p, i_w)] > max_accepted_prob)
+                            {
+                                i_o_p++;
+                                if(i_o_p >= num_om)
+                                {
+                                    printerror("vabbè ciaone");
+                                    exit(1);
+                                }
+                            }
+                            
+                            int i_o_pp = i_o_p;
+                            do
+                            {
+                                i_o_pp++;
+                                if(i_o_pp >= num_om)
+                                {
+                                    printerror("vabbè ciaone");
+                                    exit(1);
+                                }
+                            }while(probs[vector_index(i_p, i_o_pp, i_w)] > max_accepted_prob);
+                            
+                            double extrapolate = std::max(0.,
+                                            data[vector_index(i_p, i_o_p, i_w)] +
+                                            (  data[vector_index(i_p, i_o_p+1, i_w)]
+                                              -data[vector_index(i_p, i_o_p, i_w)]    )
+                                            *(i_o-i_o_p)/double(i_o_pp-i_o_p));
+                            
+                            file << "\t" << std::scientific << w2s[vector_index(i_p, i_o, i_w)] 
+                                 << "\t" << extrapolate 
+                                 << "\t" << std::fixed << probs[vector_index(i_p, i_o, i_w)];
+                                 
+//                             std::cout << data[vector_index(i_p, i_o_p, i_w)] << "\t< "
+//                     << extrapolate << "\t< " << data[vector_index(i_p, i_o_p+1, i_w)]
+//                     
+//                     << "\t| " << data[vector_index(i_p, i_o, i_w)]
+//                                       << " " << (extrapolate-data[vector_index(i_p, i_o, i_w)])/data[vector_index(i_p, i_o, i_w)]
+//                                       << "\t  " << i_o_p << " " << i_o << " " << i_o_p +1
+//                                       << std::endl;
+                                                                
+                            
+                            
+                            goto fileupdated;
+                        }
+                    }
+                    while(probs[vector_index(i_p, i_o_p, i_w)] > max_accepted_prob)
+                    {
+                        i_o_p++;
+                        if(i_o_p >= num_om)
+                        {
+                            while(probs[vector_index(i_p, i_o_m, i_w)] > max_accepted_prob)
+                            {
+                                i_o_m--;
+                                if(i_o_m < 0)
+                                {
+                                    printerror("vabbè ciaone");
+                                    exit(1);
+                                }
+                            }
+                            
+                            int i_o_mm = i_o_m;
+                            do
+                            {
+                                i_o_mm--;
+                                if(i_o_mm < 0)
+                                {
+                                    printerror("vabbè ciaone");
+                                    exit(1);
+                                }
+                            }while(probs[vector_index(i_p, i_o_mm, i_w)] > max_accepted_prob);
+                            
+                            double extrapolate = std::max(0.,
+                                            data[vector_index(i_p, i_o_mm, i_w)] +
+                                            (  data[vector_index(i_p, i_o_m, i_w)]
+                                              -data[vector_index(i_p, i_o_mm, i_w)] )
+                                            *(i_o-i_o_mm)/double(i_o_m-i_o_mm));
+                            
+                            file << "\t" << std::scientific << w2s[vector_index(i_p, i_o, i_w)] 
+                                 << "\t" << extrapolate 
+                                 << "\t" << std::fixed << probs[vector_index(i_p, i_o, i_w)];
+                         
+//                             std::cout << data[vector_index(i_p, i_o_mm, i_w)] << "\t< "
+//                     << extrapolate << "\t< " << data[vector_index(i_p, i_o_m, i_w)]
+//                     
+//                     << "\t| " << data[vector_index(i_p, i_o, i_w)]
+//                                       << " " << (extrapolate-data[vector_index(i_p, i_o, i_w)])/data[vector_index(i_p, i_o, i_w)]
+//                                       << "\t  " << i_o_mm << " " << i_o << " " << i_o_m
+//                                       << std::endl;
+
+                         
+                            goto fileupdated;
+                        }
+                    }
+                    
+                    double del= (i_o - i_o_m)/double(i_o_p - i_o_m);
+                    
+                    double v_m= data[vector_index(i_p, i_o_m, i_w)] * (1.-del);
+                    double v_p= data[vector_index(i_p, i_o_p, i_w)] * del;
+                    
+                    file << "\t" << std::scientific << w2s[vector_index(i_p, i_o, i_w)] << "\t" << v_m+v_p 
+                         << "\t" << std::fixed << probs[vector_index(i_p, i_o, i_w)];
+                         
+                    if(
+                        std::min(data[vector_index(i_p, i_o_m, i_w)], data[vector_index(i_p, i_o_p, i_w)]) > (v_m+v_p)
+                    ||  std::max(data[vector_index(i_p, i_o_m, i_w)], data[vector_index(i_p, i_o_p, i_w)]) < (v_m+v_p)
+                    ||  i_o_m >= i_o
+                    ||  i_o >= i_o_p
+                    ||  i_o_m < 0
+                    ||  i_o_p >= num_om
+                    )     
+                         
+                    std::cout << data[vector_index(i_p, i_o_m, i_w)] << "\t< "
+                    << v_m+v_p << "\t< " << data[vector_index(i_p, i_o_p, i_w)]
+                    
+                    << "\t| " << data[vector_index(i_p, i_o, i_w)]
+                                      << " " << (v_m+v_p-data[vector_index(i_p, i_o, i_w)])/data[vector_index(i_p, i_o, i_w)]
+                                      << "\t  " << i_o_m << " " << i_o << " " << i_o_p
+                                      << std::endl;
+                }
+                else file << "\t" << std::scientific << w2s[vector_index(i_p, i_o, i_w)] << "\t" << data[vector_index(i_p, i_o, i_w)]
+                         << "\t" << std::fixed << probs[vector_index(i_p, i_o, i_w)];
+                
+                fileupdated:;
+            }
+            
+            file << "\n";
+        }
+        
+        file.close();
+    }
+    
+    return false;
+}
 
 
 

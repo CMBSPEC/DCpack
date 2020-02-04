@@ -27,13 +27,32 @@ class table_data
     
     double tricubic_interpolation(double i_p, double i_om, double i_w);
     
-  private:
+  protected:
     int p_ind_i, p_ind_f;
     int num_w2, num_om;
     std::string name_append;
     std::vector<double> data;
     int vector_index(int i_p, int i_om, int i_w);
     double get_wH(int i_p, int i_om, int i_w);
+};
+
+//========================================================================================
+class consolidate_table_data : table_data
+{
+  public:
+    consolidate_table_data(std::string region);
+      
+    bool consolidate();
+  
+  private:
+    bool write_data();
+    bool load_data();
+    
+    std::vector<double> probs;
+    std::vector<double> w2s;
+    
+    std::string header1, header2;
+    
 };
 
 //========================================================================================

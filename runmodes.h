@@ -12,4 +12,6 @@ bool thread_split(double w2min, double w2max, runparams &rp, std::ofstream &ofil
 
 bool runmode_interpolate_tables(runparams &rp);
 
+bool runmode_consolidate_tables(runparams &rp);
+
 #endif
