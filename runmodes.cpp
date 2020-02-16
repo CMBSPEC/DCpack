@@ -730,8 +730,8 @@ bool runmode_interpolate_tables(runparams& rp)
     
     for(int i= 0; i<10000; i++)
     {
-        double p= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
-//         double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
+//         double p= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
+        double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
 //         double p= .00419;
         
 //         double om= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
@@ -780,6 +780,13 @@ bool runmode_interpolate_tables(runparams& rp)
         
         if(probability < 1.e-18)
         ofile << p << " " << om << " " << w2 << "  " << wH/H_w2-1. << "  " << wH << "  " << H_w2 << " " << probability << "\n" /*<< std::fixed << probability*/ ;
+        
+        if(!(i%100))
+        {
+            std::cout << "file updated" << std::endl;
+            ofile.flush();
+        }
+        
 //         if(wH/H_w2-1. > 3.e-2) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
         
 //         std::cout << std::endl;
@@ -794,7 +801,208 @@ bool runmode_interpolate_tables(runparams& rp)
 }
 
 //========================================================================================
-// INTERPOLATE TABLES
+// THERMAL AVERAGE
+//========================================================================================
+bool runmode_thermal_average(runparams& rp)
+{
+    std::cout << "define table:\n";
+        
+    interp_tables tab;
+    
+    std::cout << "select temperature:\ntheta_e= ";
+    double theta_e;
+    std::cin >> theta_e;
+    
+    std::cout << "select omega0:\nomega_0= ";
+    double om0;
+    std::cin >> om0;
+    
+    double xmin = 1.e-1, xmax = 15.;
+    double numx = 50;
+    
+    double ln_p_min = log(sqrt(theta_e*xmin));
+    double ln_p_max = log(sqrt(theta_e*xmax));
+    
+    double del_ln_p = (ln_p_max-ln_p_min)/(numx-1);
+    
+    double eps= sqrt(pow(exp(ln_p_max),2) +1.);
+    double w_crit = 0.5*(1. + exp(ln_p_max) - eps)/om0;
+    double w2_max = w_crit < 1. ? 
+                    1. + eps / om0 - 1./om0 : // wmax energy
+                    (eps+exp(ln_p_max))/(eps-exp(ln_p_max) + 2.*om0); // w_max_constellations
+    
+    std::stringstream name;
+    name << "output/ThermalAvg_om_" << om0 << "_The_" << theta_e << ".dat";
+                    
+    std::ofstream ofile(name.str());
+    
+    double w2= 0.01;
+        
+    double wH_term = 0.;
+    
+    for(int i_w; i_w < 200; i_w++)
+    {
+//         double w2= 2.e-4 * pow(w2_max/2.e-4, i_w/99.);
+//         double w2= 2.e-4 + (w2_max-2.e-4)*(i_w/199.);
+        double w2= 2.e-4 + (.6-2.e-4)*(i_w/199.);
+        
+        double Norm= 0.;
+        for(int i=0; i<numx; i++)
+        {
+            double p = exp(del_ln_p*i + ln_p_min);            
+            double f = MaxwellJuttner(p, theta_e);        
+            Norm += p*p*p * f;
+        }
+        Norm *= del_ln_p;
+        
+        double wH_term = 0.;
+        
+        for(int i=0; i<numx; i++)
+        {
+            double p = exp(del_ln_p*i + ln_p_min);
+                            
+            if(tab.check_p_om_w(p,om0,w2))
+            {
+                double f = MaxwellJuttner(p, theta_e);
+           
+                double wH;
+                tab.get_wH(p,om0,w2,wH);
+                
+                wH_term += p*p*p * f * wH / Norm;
+//                 wH_term += p*p*p * f;
+            }
+            // else w2 > wmax/2 hence wH = 0.;
+        }
+        
+        double wH = 0.;
+        if(tab.check_p_om_w(0.,om0,w2)) tab.get_wH(0.,om0,w2,wH);
+        
+        ofile << w2 << "\t" << wH_term*del_ln_p << "\t" << wH << std::endl;
+    }
+                    
+    ofile.close();
+    
+    return false;
+}
+
+//========================================================================================
+// GAUNT FACTOR
+//========================================================================================
+bool runmode_Gaunt_factor(runparams& rp)
+{
+    std::cout << "define table:\n";
+        
+    interp_tables tab;
+    
+    double theta_e = 1.e-1;
+    double theta_g = 1.e-1;
+    
+//     std::cout << "select electron temperature:\ntheta_e= ";
+//     std::cin >> theta_e;
+//     
+//     std::cout << "select photon temperature:\ntheta_g= ";
+//     std::cin >> theta_g;
+    
+// determine electron thermal average boundaries --------------------------------------
+    double xemin = 1.e-2, xemax = 30.;
+    double numxe = 100.;
+    
+    double ln_p_min = log(sqrt(theta_e*xemin));
+    double ln_p_max = log(sqrt(theta_e*xemax));
+    
+    double del_ln_p = (ln_p_max-ln_p_min)/(numxe-1);
+    
+// determine MaxwellJuttner normalization ---------------------------------------------
+    double Norm= 0.;
+    for(int i=0; i<numxe; i++)
+    {
+        double p = exp(del_ln_p*i + ln_p_min);            
+        double f = MaxwellJuttner(p, theta_e);        
+        Norm += p*p*p * f;
+    }
+    Norm *= del_ln_p;
+    
+// determine photon thermal average boundaries ----------------------------------------
+    double numxg = 500.;
+    double xgmax = 2000.;
+    double xmin = 1.e-3;
+    
+// open output file -------------------------------------------------------------------
+    std::stringstream name;
+    name << "output/GauntFactor_Thg_" << theta_g << "_The_" << theta_e << ".dat";
+                    
+    std::ofstream ofile(name.str());
+    
+// cycle over points for plot ---------------------------------------------------------
+    for(int i_x2; i_x2 < 200; i_x2++)
+    {
+        double x2= 1.e-3 *pow(20./1.e-3,i_x2/199.);
+        
+    // forward process -------------------------------------------------------------
+        double ln_x0_min = log(x2+xmin);
+        double ln_x0_max = log(xgmax*theta_g);
+        
+        double del_ln_x0 = (ln_x0_max-ln_x0_min)/(numxg-1);
+        
+    // integral over x0 ------------------------------------------------------------
+        double gaunt = 0.;
+        
+        for(int i_x0= 0; i_x0 < numxg; i_x0++)
+        {
+            double x0 = exp(del_ln_x0*i_x0 + ln_x0_min);
+            
+//             x0 = 12.;
+            
+            double om0 = x0 * theta_g;
+            double w2 = x2/x0;
+            
+            double wH_term = 0.;
+            double f, wH;
+        
+            for(int i_p=0; i_p<numxe; i_p++)
+            {
+                double p = exp(del_ln_p*i_p + ln_p_min);
+            
+//                 printf("x0= %e, o0= %e, w2= %e, p= %e\n", x0, om0, w2, p);
+            
+                if(tab.check_p_om_w(p,om0,w2))
+                {
+                    f = MaxwellJuttner(p, theta_e);
+                    
+                    tab.get_wH(p,om0,w2,wH);
+                    
+                    wH_term += p*p*p * f * wH / Norm;
+    //                 wH_term += p*p*p * f;
+                }
+//                 else w2 > wmax/2 hence wH = 0.;
+                
+//                 ofile << p << "\t" << pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) << "\t" << p*p*p * f / Norm << "\t" << wH << std::endl;
+            }
+            
+//             exit(1);
+            
+//             ofile << x0 << "\t" << pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) << "\t" << wH_term * del_ln_p << std::endl;
+            
+            gaunt += pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) * wH_term * del_ln_p;
+        }
+        
+    // backward process ------------------------------------------------------------
+        //It should not be a thing if I did my math right
+//         ln_om_min = log(xmin);
+        
+//         exit(1);
+        
+        ofile << x2 << "\t" << gaunt*del_ln_x0 << "\t" /*<< wH */<< std::endl;
+    }
+        
+// close output file ------------------------------------------------------------------
+    ofile.close();
+    
+    return false;
+}
+
+//========================================================================================
+// CONSOLIDATE TABLES
 //========================================================================================
 bool runmode_consolidate_tables(runparams& rp)
 {

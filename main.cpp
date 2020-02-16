@@ -78,6 +78,14 @@ int main(int argc, char *argv[])
     {
         if(runmode_consolidate_tables(rp)) exit_failure();
     }
+    else if(mode=="thermal-average")
+    {
+        if(runmode_thermal_average(rp)) exit_failure();
+    }
+    else if(mode=="gaunt-factor")
+    {
+        if(runmode_Gaunt_factor(rp)) exit_failure();
+    }
     else
     {
         if(runmode_standard(rp)) exit_failure();

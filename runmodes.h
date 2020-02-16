@@ -14,4 +14,8 @@ bool runmode_interpolate_tables(runparams &rp);
 
 bool runmode_consolidate_tables(runparams &rp);
 
+bool runmode_thermal_average(runparams &rp);
+
+bool runmode_Gaunt_factor(runparams& rp);
+
 #endif

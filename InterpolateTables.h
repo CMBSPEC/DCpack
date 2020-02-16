@@ -63,6 +63,7 @@ class interp_tables
     interp_tables();
       
     bool get_wH(double p, double om0, double w2, double &wH);
+    bool check_p_om_w(double p, double om0, double w2);
     
     bool test(){ return tabA.is_ready; }
 

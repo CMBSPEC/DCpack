@@ -47,6 +47,13 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         om_min = O_MIN;
         om_max = O_MAX;
         
+        if(om0 < om_min) om0 = om_min;
+        if(om0 > om_max)
+        {
+            printerror("om0 too high for these tables");
+            return true;
+        }            
+            
         double eps= sqrt(p*p +1.);
         double w_crit = 0.5*(1. + p - eps)/om0;
         w2_max = w_crit < 1. ? 
@@ -69,6 +76,13 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         om_min = O_MIN;
         om_max = O_MAX;
         
+        if(om0 < om_min) om0 = om_min;
+        if(om0 > om_max)
+        {
+            printerror("om0 too high for these tables");
+            return true;
+        }
+        
         double eps= sqrt(p*p +1.);
         double w_crit = 0.5*(1. + p - eps)/om0;
         w2_max = w_crit < 1. ? 
@@ -84,6 +98,7 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         p_max = 0.174155*0.9999; 
         
         if(p > p_max) p = p_max;
+        if(p < p_min) p = p_min;
         
     // In this case I have to load A or Bi depending on om0 ------------------------
         double eps= sqrt(p*p +1.);
@@ -93,6 +108,9 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         
         if(om0 < om_crit)
         {
+            om_min = O_MIN;
+            
+            if(om0 < om_min) om0 = om_min;
             if(om0 > om_crit * 0.9999) om0 = om_crit * 0.9999;
             
             double w_crit = 0.5*(1. + p - eps)/om0;
@@ -103,7 +121,6 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
             
             this_tab = &tabA;
             
-            om_min = O_MIN;
             om_max = om_crit * 0.9999;
             
             w2_min = W_MIN;
@@ -133,6 +150,12 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
                 
                 om_min = om_crit * 1.0001;
                 om_max = O_MAX;
+                
+                if(om0 > om_max)
+                {
+                    printerror("om0 too high for these tables");
+                    return true;
+                }
                 
                 w2_min = w_min_constellations;
                 
@@ -222,6 +245,20 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
     return false;    
 }
 
+//----------------------------------------------------------------------------------------
+bool interp_tables::check_p_om_w(double p, double om0, double w2)
+{
+    if(w2 < W_MIN) return false;
+    
+    double eps= sqrt(p*p +1.);
+    double w_crit = 0.5*(1. + p - eps)/om0;
+    w2_max = w_crit < 1. ? 
+                    1. + eps / om0 - 1./om0 : // wmax energy
+                    (eps+p)/(eps-p + 2.*om0); // w_max_constellations
+                    
+    return w2 < w2_max/2.;
+}
+
 //========================================================================================
 table_data::table_data()
 {
@@ -281,17 +318,17 @@ bool table_data::load_data()
 {
     double pp=0., tt=0.;
     
+    std::string opath = "Data/Tables2/";
+    
     for(int i= p_ind_i; i <= p_ind_f; i++)
     {
         std::ifstream file;
-        file.open("Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat");
+        file.open(opath+"p_" +itoa_with_padding(i,4) + name_append + ".dat");
         if(!file.is_open())
         {
-            printerror("file \"Data/Tables/p_" + itoa_with_padding(i,4) + name_append + ".dat" + "\" could not be opened");
+            printerror("file \""+opath+"p_" + itoa_with_padding(i,4) + name_append + ".dat" + "\" could not be opened");
             return true;
         }
-        
-//         std::cout << "Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat" << std::endl;
         
         if(name_append != "_lOmCSm" && name_append != "_gOmCSm")
         {
@@ -617,7 +654,7 @@ bool consolidate_table_data::consolidate()
         file.open("Data/NewTables/p_" +itoa_with_padding(i_p+p_ind_i,4) + name_append + ".dat");
         if(!file.is_open())
         {
-            printerror("file \"Data/Tables/p_" + itoa_with_padding(i_p+p_ind_i,4) + name_append + ".dat" + "\" could not be opened");
+            printerror("file \"Data/NewTables/p_" + itoa_with_padding(i_p+p_ind_i,4) + name_append + ".dat" + "\" could not be opened");
             return true;
         }
         
