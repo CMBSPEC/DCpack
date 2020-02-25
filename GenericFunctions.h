@@ -93,6 +93,7 @@ void printthickline();
 // PARTICLE DISTRIBUTIONS
 //========================================================================================
 double Planckian(double x_gamma);
+double Planckian(double x_gamma, double mu);
 double MaxwellJuttner(double p_e, double theta_e);
 double DiracDeltaNormalization(double generic_moment);
 double I4_Planckian(double theta_g);

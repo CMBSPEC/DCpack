@@ -894,18 +894,20 @@ bool runmode_Gaunt_factor(runparams& rp)
         
     interp_tables tab;
     
-    double theta_e = 1.e-1;
-    double theta_g = 1.e-1;
+    double theta_e = 1.e-3;
+    double theta_g = 1.e-3;
+    double mu = 0.;
     
-//     std::cout << "select electron temperature:\ntheta_e= ";
-//     std::cin >> theta_e;
+    std::cout << "select electron temperature:\ntheta_e= ";
+    std::cin >> theta_e;
+    theta_g = theta_e;
 //     
 //     std::cout << "select photon temperature:\ntheta_g= ";
 //     std::cin >> theta_g;
     
 // determine electron thermal average boundaries --------------------------------------
-    double xemin = 1.e-2, xemax = 30.;
-    double numxe = 100.;
+    double xemin = 1.e-3, xemax = 30.;
+    double numxe = 500.;
     
     double ln_p_min = log(sqrt(theta_e*xemin));
     double ln_p_max = log(sqrt(theta_e*xemax));
@@ -923,20 +925,41 @@ bool runmode_Gaunt_factor(runparams& rp)
     Norm *= del_ln_p;
     
 // determine photon thermal average boundaries ----------------------------------------
-    double numxg = 500.;
-    double xgmax = 2000.;
-    double xmin = 1.e-3;
+    double numxg = 2000.;
+    double xgmax = 40./theta_g;
+    double xmin = 1.e-4;
+    
+    double ln_x0_min = log(xmin*theta_g);
+    double ln_x0_max = log(xgmax*theta_g);
+    
+    double del_ln_x0 = (ln_x0_max-ln_x0_min)/(numxg-1);
+        
+    double Norm_pl= 0.;
+    for(int i_x0= 0; i_x0 < numxg; i_x0++)
+    {
+        double x0 = exp(del_ln_x0*i_x0 + ln_x0_min);
+        
+        double om0 = x0 * theta_g;
+        
+        Norm_pl += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0, mu));
+        
+//         std::cout << x0 << " " << pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0, mu)) << "\n";
+    }
+    Norm_pl*=del_ln_x0;
+    
+    std::cout << theta_g << " " << Norm_pl << std::endl;
+    
     
 // open output file -------------------------------------------------------------------
     std::stringstream name;
-    name << "output/GauntFactor_Thg_" << theta_g << "_The_" << theta_e << ".dat";
+    name << "output/GauntFactor_Thg_" << theta_g << "_The_" << theta_e << "_mu_" << mu << ".dat";
                     
     std::ofstream ofile(name.str());
     
 // cycle over points for plot ---------------------------------------------------------
     for(int i_x2; i_x2 < 200; i_x2++)
     {
-        double x2= 1.e-3 *pow(20./1.e-3,i_x2/199.);
+        double x2= 1.e-3 *pow(22./1.e-3,i_x2/199.);
         
     // forward process -------------------------------------------------------------
         double ln_x0_min = log(x2+xmin);
@@ -946,6 +969,8 @@ bool runmode_Gaunt_factor(runparams& rp)
         
     // integral over x0 ------------------------------------------------------------
         double gaunt = 0.;
+        double gaunt_aprx = 0.;
+        double gaunt_aprx_th = 0.;
         
         for(int i_x0= 0; i_x0 < numxg; i_x0++)
         {
@@ -957,33 +982,45 @@ bool runmode_Gaunt_factor(runparams& rp)
             double w2 = x2/x0;
             
             double wH_term = 0.;
-            double f, wH;
+            double p3_f, wH;
+            
+            double gaunt_therm_aprx = 0.;
         
             for(int i_p=0; i_p<numxe; i_p++)
             {
                 double p = exp(del_ln_p*i_p + ln_p_min);
-            
-//                 printf("x0= %e, o0= %e, w2= %e, p= %e\n", x0, om0, w2, p);
+                p3_f = p*p*p * MaxwellJuttner(p, theta_e)/Norm;
             
                 if(tab.check_p_om_w(p,om0,w2))
                 {
-                    f = MaxwellJuttner(p, theta_e);
-                    
                     tab.get_wH(p,om0,w2,wH);
                     
-                    wH_term += p*p*p * f * wH / Norm;
+                    wH_term += p3_f * wH;
     //                 wH_term += p*p*p * f;
                 }
+                
+                gaunt_therm_aprx += p3_f * DC_Gaunt_inverse_AR(om0, sqrt(p*p+1.));
+                
 //                 else w2 > wmax/2 hence wH = 0.;
                 
 //                 ofile << p << "\t" << pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) << "\t" << p*p*p * f / Norm << "\t" << wH << std::endl;
             }
             
+            gaunt_therm_aprx *= w2>.5 ? 0. : w2*H_Gould(w2);
+            double gaunt_therm_aprx_th = w2>.5 ? 0. : w2*H_Gould(w2) 
+                                                      * DC_Gaunt_th_inverse(om0, theta_e);
 //             exit(1);
             
 //             ofile << x0 << "\t" << pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) << "\t" << wH_term * del_ln_p << std::endl;
             
-            gaunt += pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) * wH_term * del_ln_p;
+            gaunt += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu)) 
+                     * wH_term * del_ln_p;
+            
+            gaunt_aprx += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu))
+                          * gaunt_therm_aprx * del_ln_p;
+                          
+            gaunt_aprx_th += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu))
+                             * gaunt_therm_aprx_th;
         }
         
     // backward process ------------------------------------------------------------
@@ -992,7 +1029,11 @@ bool runmode_Gaunt_factor(runparams& rp)
         
 //         exit(1);
         
-        ofile << x2 << "\t" << gaunt*del_ln_x0 << "\t" /*<< wH */<< std::endl;
+        ofile << x2 << "\t" << gaunt*del_ln_x0 << "\t" 
+                            << gaunt_aprx*del_ln_x0 << "\t" 
+                            << gaunt_aprx_th*del_ln_x0 << "\t"
+                            << DC_Gaunt_CosmoTherm(x2, theta_e, theta_g) << "\t"
+                            /*<< wH */<< std::endl;
     }
         
 // close output file ------------------------------------------------------------------

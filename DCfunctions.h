@@ -133,6 +133,18 @@ class DCintegrand
 
 };
 
+//========================================================================================
+double H_Gould(double w2);
+
+//----------------------------------------------------------------------------------------
+double DC_Gaunt_inverse(double o, double e);
+double DC_Gaunt_inverse_AR(double o, double e);
+double DC_Gaunt_th_inverse(double o, double t);
+
+double DC_Gaunt_CosmoTherm(double x, double te, double tg);
+
+//========================================================================================
+
 bool DCintegrator(DCparams, double *, double *, double *, int *);
 
 double DCint_ExternalInt_forwarder(double mu02, void *context);

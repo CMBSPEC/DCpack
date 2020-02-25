@@ -33,6 +33,12 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
 {
     table_data *this_tab;
     
+    if(p > P_MAX)
+    {
+        printerror("p too high for these tables");
+        return true;
+    } 
+    
 // depending on the w2, om0, and p, decide which table is needed ----------------------
 // and sets the appropriate limits
     if(p > 0.189340)

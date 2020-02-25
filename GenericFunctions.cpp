@@ -463,6 +463,11 @@ double Planckian(double x_gamma)
     return 1./(exp(x_gamma)-1.);
 }
 
+double Planckian(double x_gamma, double mu)
+{
+    return 1./(exp(x_gamma)-1. + mu);
+}
+
 //----------------------------------------------------------------------------------------
 double I4_Planckian(double theta_g)//dx x^2 n(x/theta_g)
 {
@@ -494,14 +499,33 @@ double I4_Planckian(double theta_g)//dx x^2 n(x/theta_g)
 // }
 
 //----------------------------------------------------------------------------------------
-double MaxwellJuttner(double p_e, double theta_e)
+double MaxwellJuttnerExact(double p_e, double t)
 {
-    double x = p_e*p_e/(2.*theta_e);
+    double norm = 4.*M_PI*t*cyl_bessel_k(2, 1./t)*exp(1./t);
+    return exp(1./t - sqrt(1.+p_e*p_e)/t)/norm;
+}
+
+double MaxwellJuttner(double p_e, double t)
+{    
+    if(t>.3) return MaxwellJuttnerExact(p_e, t);
+    double x = p_e*p_e/(2.*t);
     
-    double N = exp(-x)/pow(2.*M_PI*theta_e, 1.5);
+    double N = exp(-x)/pow(2.*M_PI*t, 1.5);
     
-    double Q = 1. - theta_e*(15./8. - 0.5*x*x) + 
-                theta_e*theta_e*(345./128. - 15./16.*x*x - 0.5*x*x*x + 1./8. *x*x*x*x);
+    double Q = 
+          1 
+        + t*(-1.875 + Power(x,2)/2. 
+             + t*(2.6953125 - (15*Power(x,2))/16. - Power(x,3)/2. + Power(x,4)/8. 
+                  + t*(-3.2080078125 + (345*Power(x,2))/256. + (15*Power(x,3))/16.
+                       +(25*Power(x,4))/64. - Power(x,5)/4. + Power(x,6)/48.
+                       + t*(  2.910003662109375 - (3285*Power(x,2))/2048. 
+                            - (345*Power(x,3))/256. - (855*Power(x,4))/1024. 
+                            - (13*Power(x,5))/32. + (51*Power(x,6))/128. 
+                            - Power(x,7)/16. + Power(x,8)/384.
+                           )
+                      )
+                 )
+            );
                 
     return N*Q*Power(2.*M_PI,3);
 }
