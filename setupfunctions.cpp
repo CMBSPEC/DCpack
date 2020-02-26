@@ -427,9 +427,7 @@ bool runparams::parser_generate_scripts(std::vector<std::string> valid_lines)
 {
     if(!parser_read(valid_lines, "p_min", p_min)) return true;
     if(!parser_read(valid_lines, "p_max", p_max)) return true;
-    if(!parser_read(valid_lines, "num_p below p_crit1",   num_p_below)) return true;
-    if(!parser_read(valid_lines, "num_p between p_crits", num_p_middl)) return true;
-    if(!parser_read(valid_lines, "num_p above p_crit2",   num_p_above)) return true;
+    if(!parser_read(valid_lines, "num_p",   num_p)) return true;
     
     if(!parser_read(valid_lines, "om0_min", om0_min)) return true;
     if(!parser_read(valid_lines, "om0_max", om0_max)) return true;
@@ -451,9 +449,7 @@ bool runparams::parser_multithread_split(std::vector<std::string> valid_lines)
 {
     if(!parser_read(valid_lines, "p_min", p_min)) return true;
     if(!parser_read(valid_lines, "p_max", p_max)) return true;
-    if(!parser_read(valid_lines, "num_p below p_crit1",    num_p_below)) return true;
-    if(!parser_read(valid_lines, "num_p between p_crits", num_p_middl)) return true;
-    if(!parser_read(valid_lines, "num_p above p_crit2",    num_p_above)) return true;
+    if(!parser_read(valid_lines, "num_p",    num_p)) return true;
     if(!parser_read(valid_lines, "p_ind", p_ind)) return true;
     
     if(!parser_read(valid_lines, "om0_min", om0_min)) return true;

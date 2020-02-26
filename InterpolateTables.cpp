@@ -12,8 +12,6 @@
 const int NUM_OM = 100;
 const int NUM_W2 = 100;
 const int NUM_P_BL = 66;
-const int NUM_P_BTW = 4;
-const int NUM_P_AB = 30;
 
 const double P_MIN = 1.e-4;
 const double P_MAX = 1.;
@@ -22,8 +20,7 @@ const double O_MAX = 10.;
 const double W_MIN = 1.e-4;
 
 
-interp_tables::interp_tables() : tabA("A"), tabBlow("Blow"), tabBhi("Bhi"), tabC("C"),
-                                 tabD("D")
+interp_tables::interp_tables() : tabA("A"), tabBlow("Blow"), tabBhi("Bhi")
 {
 //     std::cout << "test tab " << tabA.is_ready << std::endl;
 }
@@ -41,83 +38,68 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
     
 // depending on the w2, om0, and p, decide which table is needed ----------------------
 // and sets the appropriate limits
-    if(p > 0.189340)
+
+    p_min = P_MIN;
+    p_max = P_MAX; 
+    
+// In this case I have to load A or Bi depending on om0 ------------------------
+    double eps= sqrt(p*p +1.);
+    
+    double delta= 4. + eps*(4.-7.*eps+2.*p) + p*(4.+9.*p);
+    double om_crit= (2.-eps+3.*p + sqrt(delta))/4.;
+    
+    if(om0 < om_crit)
     {
-        this_tab = &tabD;
-        
-        p_min = 0.189340*1.0001;
-        p_max = P_MAX;
-        
-        if(p < p_min) p = p_min;
-        
         om_min = O_MIN;
-        om_max = O_MAX;
         
         if(om0 < om_min) om0 = om_min;
-        if(om0 > om_max)
-        {
-            printerror("om0 too high for these tables");
-            return true;
-        }            
-            
-        double eps= sqrt(p*p +1.);
+        if(om0 > om_crit * 0.9999) om0 = om_crit * 0.9999;
+        
         double w_crit = 0.5*(1. + p - eps)/om0;
         w2_max = w_crit < 1. ? 
                         1. + eps / om0 - 1./om0 : // wmax energy
                         (eps+p)/(eps-p + 2.*om0); // w_max_constellations
-                        
-        w2_min = W_MIN;
         w2_max /= 2.;
-    }
-    else if(p > 0.174155)
-    {
-        this_tab = &tabC;
         
-        p_min = 0.174155*1.0001;
-        p_max = 0.189340*0.9999;
+        this_tab = &tabA;
         
-        if(p < p_min) p = p_min;
-        if(p > p_max) p = p_max;
+        om_max = om_crit * 0.9999;
         
-        om_min = O_MIN;
-        om_max = O_MAX;
-        
-        if(om0 < om_min) om0 = om_min;
-        if(om0 > om_max)
-        {
-            printerror("om0 too high for these tables");
-            return true;
-        }
-        
-        double eps= sqrt(p*p +1.);
-        double w_crit = 0.5*(1. + p - eps)/om0;
-        w2_max = w_crit < 1. ? 
-                        1. + eps / om0 - 1./om0 : // wmax energy
-                        (eps+p)/(eps-p + 2.*om0); // w_max_constellations
-                        
         w2_min = W_MIN;
-        w2_max /= 2.;
     }
+// In this case I have to load B1 or B2 depending on w2 ------------------------
     else
     {
-        p_min = P_MIN;
-        p_max = 0.174155*0.9999; 
+        if(om0 < om_crit * 1.0001) om0 = om_crit * 1.0001;
         
-        if(p > p_max) p = p_max;
-        if(p < p_min) p = p_min;
+        double w_max_constellations = (eps+p)/(eps-p + 2.*om0);
         
-    // In this case I have to load A or Bi depending on om0 ------------------------
-        double eps= sqrt(p*p +1.);
-        
-        double delta= 4. + eps*(4.-7.*eps-2.*p) + p*(-4.+9.*p);
-        double om_crit= (2.-eps-3.*p + sqrt(delta))/4.;
-        
-        if(om0 < om_crit)
+        if(w2 < w_max_constellations)
         {
-            om_min = O_MIN;
+            this_tab = &tabBlow;
+
+            om_min = om_crit * 1.0001;
+            om_max = O_MAX;
             
-            if(om0 < om_min) om0 = om_min;
-            if(om0 > om_crit * 0.9999) om0 = om_crit * 0.9999;
+            w2_min = W_MIN;
+            w2_max = w_max_constellations;
+            
+//                 printf("Blow\n");
+        }
+        else
+        {
+            this_tab = &tabBhi;
+            
+            om_min = om_crit * 1.0001;
+            om_max = O_MAX;
+            
+            if(om0 > om_max)
+            {
+                printerror("om0 too high for these tables");
+                return true;
+            }
+            
+            w2_min = w_max_constellations;
             
             double w_crit = 0.5*(1. + p - eps)/om0;
             w2_max = w_crit < 1. ? 
@@ -125,57 +107,10 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
                             (eps+p)/(eps-p + 2.*om0); // w_max_constellations
             w2_max /= 2.;
             
-            this_tab = &tabA;
-            
-            om_max = om_crit * 0.9999;
-            
-            w2_min = W_MIN;
+//                 printf("Blow\n");
         }
-    // In this case I have to load B1 or B2 depending on w2 ------------------------
-        else
-        {
-            if(om0 < om_crit * 1.0001) om0 = om_crit * 1.0001;
-            
-            double w_min_constellations = (eps-p)/(eps+p + 2.*om0);
-            
-            if(w2 < w_min_constellations)
-            {
-                this_tab = &tabBlow;
-
-                om_min = om_crit * 1.0001;
-                om_max = O_MAX;
-                
-                w2_min = W_MIN;
-                w2_max = w_min_constellations;
-                
-//                 printf("Blow\n");
-            }
-            else
-            {
-                this_tab = &tabBhi;
-                
-                om_min = om_crit * 1.0001;
-                om_max = O_MAX;
-                
-                if(om0 > om_max)
-                {
-                    printerror("om0 too high for these tables");
-                    return true;
-                }
-                
-                w2_min = w_min_constellations;
-                
-                double w_crit = 0.5*(1. + p - eps)/om0;
-                w2_max = w_crit < 1. ? 
-                                1. + eps / om0 - 1./om0 : // wmax energy
-                                (eps+p)/(eps-p + 2.*om0); // w_max_constellations
-                w2_max /= 2.;
-                
-//                 printf("Blow\n");
-            }
-            
-        }//table A or Bi
-    }//table C, D, or A, Bi
+        
+    }//table A or Bi
 
 // check if the table has been loaded already. If not, do it --------------------------
 //     std::cout << "  load table\n";
@@ -278,44 +213,25 @@ table_data::table_data(std::string region)
     
 //     std::cout << num_w2 << std::endl;
     
-    if(region == "A" || region == "Blow" || region == "Bhi")
+    p_ind_i = 0;
+    p_ind_f = NUM_P_BL -1;
+    
+    if      (region == "Blow")
     {
-        p_ind_i = 0;
-        p_ind_f = NUM_P_BL -1;
-        
-        if      (region == "Blow")
-        {
-            name_append = "_lOmCSm";
-            num_w2 = NUM_W2 /2;   
-            num_om = NUM_OM - ((2*NUM_OM)/3);
-        }
-        else if (region == "Bhi")
-        {
-            name_append = "_gOmCSm";
-            num_w2 = NUM_W2 /2;   
-            num_om = NUM_OM - ((2*NUM_OM)/3);
-        }
-        else
-        {
-            num_w2 = NUM_W2;
-            num_om = ((2*NUM_OM)/3);
-        }
+        name_append = "_lOmCSm";
+        num_w2 = NUM_W2 /2;   
+        num_om = NUM_OM - ((2*NUM_OM)/3);
     }
-    else if(region== "C")
+    else if (region == "Bhi")
     {
-        p_ind_i = NUM_P_BL;
-        p_ind_f = NUM_P_BL + NUM_P_BTW -1;
-        
-        num_w2 = NUM_W2;
-        num_om = NUM_OM;
+        name_append = "_gOmCSm";
+        num_w2 = NUM_W2 /2;   
+        num_om = NUM_OM - ((2*NUM_OM)/3);
     }
-    else if(region== "D")
+    else
     {
-        p_ind_i = NUM_P_BL + NUM_P_BTW;
-        p_ind_f = NUM_P_BL + NUM_P_BTW + NUM_P_AB -1;
-        
         num_w2 = NUM_W2;
-        num_om = NUM_OM;
+        num_om = ((2*NUM_OM)/3);
     }
 }
 

@@ -340,7 +340,7 @@ bool runmode_generate_scripts(runparams& rp)
     
     if(rp.num_Om0 % rp.num_threads > 0) np_per_thread++;
     
-    int num_total_p = rp.num_p_below + rp.num_p_middl + rp.num_p_above;
+    int num_total_p = rp.num_p;
 
     int np_per_tranche = num_total_p/rp.tranches;
     int reminder_start = std::min(num_total_p % rp.tranches, rp.node_num-1);
@@ -366,9 +366,7 @@ bool runmode_generate_scripts(runparams& rp)
             
             parfile << "p_min = " << rp.p_min << "\n"
                     << "p_max = " << rp.p_max << "\n"
-                    << "num_p below p_crit1 = "   << rp.num_p_below << "\n"
-                    << "num_p between p_crits = " << rp.num_p_middl << "\n"
-                    << "num_p above p_crit2 = "   << rp.num_p_above << "\n"
+                    << "num_p = "   << rp.num_p << "\n"
 //             parfile << "p_ind_min = " << num_p_tranche_start << "\n"
 //                     << "p_ind_max = " << num_p_tranche_end << "\n";
                     << "p_ind = " << i << "\n\n";
@@ -441,7 +439,7 @@ bool runmode_multithread_split(runparams& rp)
     std::ofstream ofile1, ofile2, ofile3;
     
 // determine electron energy ----------------------------------------------------------
-    int num_total_p = rp.num_p_below + rp.num_p_middl + rp.num_p_above;
+    int num_total_p = rp.num_p;
     if(num_total_p == 1 && rp.p_min == rp.p_max)
     {
         rp.dcpar.p_mom = rp.p_min;
@@ -456,26 +454,13 @@ bool runmode_multithread_split(runparams& rp)
     {
         printerror("linear sampling in p not implemented");
     }
-    else if(rp.p_ind < rp.num_p_below)
+    else
     {
-        rp.dcpar.p_mom = rp.p_min * pow(p_crit_2_solutions * .9999 /rp.p_min,
-                                        double(rp.p_ind)/double(rp.num_p_below-1));
+        rp.dcpar.p_mom = rp.p_min * pow(rp.p_max/rp.p_min,
+                                        double(rp.p_ind)/double(rp.num_p-1));
         ofile1.open(rp.table_opath +        rp.table_ofile);
         ofile2.open(rp.table_opath + "below_" + rp.table_ofile);
         ofile3.open(rp.table_opath + "above_" + rp.table_ofile);
-    }    
-    else if(rp.p_ind < rp.num_p_below + rp.num_p_middl)
-    {
-        rp.dcpar.p_mom = p_crit_2_solutions * 1.0001 * pow(p_crit_no_solutions * .9998 // = 0.9999 / 1.0001
-                                                            /p_crit_2_solutions ,
-                                        double(rp.p_ind - rp.num_p_below)/double(rp.num_p_middl-1));
-        ofile1.open(rp.table_opath + rp.table_ofile);
-    } 
-    else 
-    {
-        rp.dcpar.p_mom = p_crit_no_solutions * 1.0001 * pow(rp.p_max/p_crit_no_solutions/ 1.0001,
-                                        double(rp.p_ind - rp.num_p_below - rp.num_p_middl)/double(rp.num_p_above-1));
-        ofile1.open(rp.table_opath + rp.table_ofile);
     }
     
     if(rp.deduce_eps_beta())
@@ -529,10 +514,10 @@ bool runmode_multithread_split(runparams& rp)
         rp.num_Om0= bak_num_om;
         
         double w2_max = rp.get_w2_max();
-        double w_min_constellations = (1.-rp.dcpar.beta)
-                                    /(1.+rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
+        double w_max_constellations = (1.+rp.dcpar.beta)
+                                    /(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
                             
-        if(w_min_constellations < w2_max && rp.dcpar.p_mom < p_crit_2_solutions)
+        if(w_max_constellations < w2_max)
         {
             if(!ofile2.is_open())
             {
@@ -540,7 +525,7 @@ bool runmode_multithread_split(runparams& rp)
                 mess << "ofile2 is closed\np= " << rp.dcpar.p_mom 
                      << "\no= " << rp.dcpar.Om0
                      << "\nw2_max= " << w2_max
-                     << "\nw2_min_const= " << w_min_constellations;
+                     << "\nw2_max_const= " << w_max_constellations;
                 printerror(mess.str());
                 return true;
             }
@@ -551,13 +536,13 @@ bool runmode_multithread_split(runparams& rp)
             }
             
             rp.num_w2 /= 2;
-            if(thread_split(rp.dcpar.wmin, w_min_constellations, rp, ofile2, header, efile)) // before the cusp
+            if(thread_split(rp.dcpar.wmin, w_max_constellations, rp, ofile2, header, efile)) // before the cusp
             {
                 printerror("in thread_split below cusp");
                 return true;
             }
             
-            if(thread_split(w_min_constellations, w2_max, rp, ofile3, header, efile)) // after the cusp
+            if(thread_split(w_max_constellations, w2_max, rp, ofile3, header, efile)) // after the cusp
             {
                 printerror("in thread_split above cusp");
                 return true;
@@ -568,7 +553,7 @@ bool runmode_multithread_split(runparams& rp)
         {
             if(!ofile1.is_open())
             {
-                printerror("ofile2 is closed");
+                printerror("ofile1 is closed");
                 return true;
             }
             if(thread_split(rp.dcpar.wmin, w2_max, rp, ofile1, header, efile))
@@ -581,7 +566,7 @@ bool runmode_multithread_split(runparams& rp)
     }
     
     ofile1.close();
-    if(rp.p_ind < rp.num_p_below && num_total_p != 1)
+    if(rp.p_ind < rp.num_p && num_total_p != 1)
     {
         ofile2.close();
         ofile3.close();
@@ -1049,7 +1034,7 @@ bool runmode_consolidate_tables(runparams& rp)
 {
     std::cout << "define table:\n";
         
-    consolidate_table_data tabA("A"), tabBlow("Blow"), tabBhi("Bhi"), tabC("C"), tabD("D");
+    consolidate_table_data tabA("A"), tabBlow("Blow"), tabBhi("Bhi");
 
     tabA.consolidate();
     std::cout << "A: OK" << std::endl << std::endl;
@@ -1057,10 +1042,6 @@ bool runmode_consolidate_tables(runparams& rp)
     std::cout << "Bh: OK" << std::endl << std::endl;
     tabBhi.consolidate();
     std::cout << "Bl: OK" << std::endl << std::endl;
-    tabC.consolidate();
-    std::cout << "C: OK" << std::endl << std::endl;
-    tabD.consolidate();
-    std::cout << "D: OK" << std::endl << std::endl;
     
     return false;
 }

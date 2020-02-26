@@ -51,9 +51,7 @@ class runparams
     int Om0_ind_min= 0;
     int Om0_ind_max= num_Om0-1;
     
-    int num_p_below= 1;
-    int num_p_above= 1;
-    int num_p_middl= 1;
+    int num_p= 1;
     int p_ind= 0;
 //number of nodes and node selection for table calculation
     int tranches=1;
