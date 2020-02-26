@@ -1496,8 +1496,14 @@ bool DCintegrand::set_integrand_standard_parametrization()
             
             errormess << "integrand is negative\n";
             
-            errormess << std::setprecision(15) << "w2= " << dcp.w2
-                    << ",\tJacobian= " << Jacobian
+            errormess << std::setprecision(15);
+            
+            errormess << "om0= " << dcp.Om0
+                      << ", eps= " << dcp.eps
+                      << ", w2= " << dcp.w2 << std::endl;
+            
+            errormess 
+                    << "Jacobian= " << Jacobian
                     << ",\tX= " << X
                     << ",\tG= " << G
                     << ",\tOmegas= " << Omegas << std::endl;
