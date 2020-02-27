@@ -998,6 +998,7 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
          << "w2  = " << dcp.w2 << std::endl
          << "Om0 = " << dcp.Om0 << std::endl
          << "eps = " << dcp.eps << std::endl
+         << "wmin= " << dcp.wmin << std::endl
          << "\t\t\t\t\tphie= " << cst.phie << std::endl
          << "\t\t\t\t\tphi1= " << cst.phi1 << std::endl
          << "  mu_e0_min= " << mu_e0_min << ",\t" 
@@ -1009,7 +1010,7 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
         
          << "  a= " << a << ", \tb= " << b << ",\tc= " << c << std::endl
          
-         << "  a:\n" 
+         << "  a:\n    " 
          << dcp.eps*(
                     1.
                     - dcp.w2
