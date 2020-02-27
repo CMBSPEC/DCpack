@@ -771,33 +771,30 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
 //Now I check if these boundaries are relevant
 //if mu_p is less or equal then mu_02_min there are no extra conditions
 //therefore I start from mu_02_min < mu_p < mu_02_max
-            if(mu_02_min < mu_p && mu_p < mu_02_max)
+            if(mu_m <= mu_02_min && mu_02_min <= mu_p && mu_p < mu_02_max)
+            {//the intersection is the outer right leg of the parabola
+                mu_02_min = mu_p;
+            }
+            else if(mu_m <= mu_02_min && mu_p >= mu_02_max)
+            {//the intersection is null
+                mu_02_min = mu_02_max = 16.;
+                return false;
+            }
+            else if(mu_02_min < mu_m && mu_p < mu_02_max)
             {
-                if(mu_m < mu_02_min)
-                {
-//the intersection is the outer right leg of the parabola
-                    mu_02_min = mu_p;
-                }
-                else
-                {
-//This is a special case, in which the mu_02 domain is split in two parts.
-//We consider only the outermost points as boundaries, and remove the inner ones
-//using a Heaviside theta.
-//To prevents unexpected instance of negative energies we raise a flag to signal
-//that the use of the Heaviside theta is expected and only in this case
-// it should not rise an error
+        //This is a special case, in which the mu_02 domain is split in two parts.
+        //We consider only the outermost points as boundaries, and remove the inner ones
+        //using a Heaviside theta.
+        //To prevents unexpected instance of negative energies we raise a flag to signal
+        //that the use of the Heaviside theta is expected and only in this case
+        // it should not rise an error
                     is_negw1expected = true;
-                }
             }
-            else if(mu_02_max <= mu_p)
+            else if(mu_02_min < mu_m && mu_m < mu_02_max && mu_02_max <= mu_p)
             {
-                if(mu_m < mu_02_max)
-                {
-//the intersection is the outer left leg of the parabola
-                    mu_02_max = mu_m;
-                }
-//if mu_m is greater or equal then mu_02_max there are no extra conditions
+                mu_02_max = mu_m;
             }
+            
         }//if Disc > 0.
         
         if(mu_02_max <= -(1. - 1.e-12) || mu_02_min >= (1. - 1.e-12))

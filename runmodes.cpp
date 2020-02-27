@@ -433,14 +433,6 @@ bool runmode_generate_scripts(runparams& rp)
 //========================================================================================
 bool runmode_multithread_split(runparams& rp)
 {
-    if(rp.dcpar.wmin != 1.e-4)
-    {
-        std::stringstream mess;
-        mess << "At the beginning wmin= " << rp.dcpar.wmin << std::endl;
-        printerror(mess.str());
-        exit(1);
-    }
-    
     label_photons = 1;
     
 // open output file -------------------------------------------------------------------
@@ -593,13 +585,6 @@ bool runmode_multithread_split(runparams& rp)
 bool thread_split(double w2min, double w2max, runparams& rp, std::ofstream &ofile, bool header,
                   std::ofstream &efile)
 {
-    if(rp.dcpar.wmin != 1.e-4)
-    {
-        std::stringstream mess;
-        mess << "At the beginning of thread_split wmin= " << rp.dcpar.wmin << std::endl;
-        printerror(mess.str());
-        exit(1);
-    }
 //========================================================================================
 // SETTING UP THE SAMPLING
 //========================================================================================
@@ -628,27 +613,11 @@ bool thread_split(double w2min, double w2max, runparams& rp, std::ofstream &ofil
         double probability = 0.;
         int fail = 0;
         
-        if(rp.dcpar.wmin != 1.e-4)
-        {
-            std::stringstream mess;
-            mess << "Before DCintegrator wmin= " << rp.dcpar.wmin << std::endl;
-            printerror(mess.str());
-            exit(1);
-        }
-        
         if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
         {
             probability = 2.;
             printerror("in DCintegrator", efile);
             return true;
-        }
-        
-        if(rp.dcpar.wmin != 1.e-4)
-        {
-            std::stringstream mess;
-            mess << "After DCintegrator wmin= " << rp.dcpar.wmin << std::endl;
-            printerror(mess.str());
-            exit(1);
         }
         
         ofile << "\t" << std::scientific << rp.dcpar.w2
