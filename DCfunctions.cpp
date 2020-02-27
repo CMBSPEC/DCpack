@@ -1007,8 +1007,36 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
                   << "mu_01_max= " << mu_01_max << ",\t"
                   << "mu_01= "     << cst.mu_01 << std::endl
         
-         << "  a= " << a << ", \tb= " << b << ",\tc" << c << std::endl
-        
+         << "  a= " << a << ", \tb= " << b << ",\tc= " << c << std::endl
+         
+         << "  a:\n" 
+         << dcp.eps*(
+                    1.
+                    - dcp.w2
+                    - dcp.wmin
+                    - dcp.beta * cst.mu_e0
+                    + dcp.wmin * dcp.beta * (
+                        cst.mu_01 * cst.mu_e0 
+                    + cst.sq_1m01 * cst.sq_1me0
+                      * cos(cst.phi1 - cst.phie)
+                    )
+                ) << "\n    "
+        << dcp.Om0 * (
+                    - dcp.w2 + dcp.wmin * (
+                        dcp.w2 + cst.mu_01 - 1.
+                    )
+                )
+         << std::endl
+         
+         
+         << "  b:\n    " 
+         << dcp.wmin * cst.mu_01 << "\n    "
+         << dcp.Om0 * (1. - dcp.wmin * cst.mu_01) << "\n    " 
+         << dcp.eps * dcp.beta * cst.mu_e0 
+         << std::endl
+                
+                
+                
          << "  mu_02_min= " << mu_02_min << ",\t" 
                   << "mu_02_max= " << mu_02_max << ",\t"
                   << "mu_02= "     << cst.mu_02 << std::endl;
