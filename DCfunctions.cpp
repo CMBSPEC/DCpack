@@ -1006,6 +1006,9 @@ bool DCintegrand::set_cst_mu02_value_and_boundaries(double xx4)
          << "  mu_01_min= " << mu_01_min << ",\t" 
                   << "mu_01_max= " << mu_01_max << ",\t"
                   << "mu_01= "     << cst.mu_01 << std::endl
+        
+         << "  a= " << a << ", \tb= " << b << ",\tc" << c << std::endl
+        
          << "  mu_02_min= " << mu_02_min << ",\t" 
                   << "mu_02_max= " << mu_02_max << ",\t"
                   << "mu_02= "     << cst.mu_02 << std::endl;
