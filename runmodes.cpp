@@ -483,7 +483,12 @@ bool runmode_multithread_split(runparams& rp)
         
         int bak_num_om= rp.num_Om0;
         
-        if(rp.dcpar.p_mom > p_crit_2_solutions)
+        double delta= 4. + rp.dcpar.eps*(4.-7.*rp.dcpar.eps+2.*rp.dcpar.p_mom)
+                             + rp.dcpar.p_mom*(4.+9.*rp.dcpar.p_mom);
+            
+        double om_crit= (2.-rp.dcpar.eps+3.*rp.dcpar.p_mom + sqrt(delta))/4.;
+        
+        if(om_crit > 9./10.*rp.om0_max)
         {
             if(rp.determine_photon_energy(Om0_ind,0))
             {
@@ -1023,6 +1028,71 @@ bool runmode_Gaunt_factor(runparams& rp)
         
 // close output file ------------------------------------------------------------------
     ofile.close();
+    
+    return false;
+}
+
+//========================================================================================
+// GAUNT FACTOR SOFT
+//========================================================================================
+bool runmode_Gaunt_factor_soft(runparams& rp)
+{
+    rp.dcpar.w2= 1.e-5;
+    rp.dcpar.wmin = 1.e-6;
+    
+    double pmin= 1.e-2, pmax= 1.e5;
+    double omin= 1.e-5, omax= 1.e5;
+    
+    double nump= 400, numo= 400;
+    
+    std::ofstream ofile("output/Gaunt_soft.dat");
+    
+    ofile << "# Soft w2 exact gaunt factor as a function of (p,omega)\n";
+    ofile << "# the file is structured as:\n";
+    ofile << "# 0, omega_0, ..., omega_N\n";
+    ofile << "# p_0, G(p_0,o_0), ..., G(p_0,o_N)\n";
+    ofile << "# ...\n";
+    ofile << "# p_M, ...\n#\n";
+    
+    ofile << std::setprecision(6);
+    
+    ofile << "0";
+    for(int io=0; io<numo; io++)
+    {
+        ofile << "\t" << omin * pow(omax/omin, double(io)/double(numo-1));
+    }
+    ofile << std::endl;
+    
+    for(int ip=0; ip<nump; ip++)
+    {
+        std::cout << "\r" << ip+1 << "/" << nump;
+        
+        rp.dcpar.p_mom = pmin * pow(pmax/pmin, double(ip)/double(nump-1));
+        rp.deduce_eps_beta();
+        ofile << rp.dcpar.p_mom;
+        
+        for(int io=0; io<numo; io++)
+        {
+            rp.dcpar.Om0 = omin * pow(omax/omin, double(io)/double(numo-1));
+            
+            double H_w2 = 0.;
+            double error = 0.;
+            double probability = 0.;
+            int fail = 0;
+            
+            if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+            {
+                probability = 2.;
+                printerror("in DCintegrator");
+                return true;
+            }
+            
+            ofile << "\t" << H_w2;
+        }
+        ofile << std::endl;        
+    }
+    
+    std::cout << "\rDone. Have a great day :)" << std::endl;
     
     return false;
 }

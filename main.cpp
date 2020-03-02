@@ -86,6 +86,10 @@ int main(int argc, char *argv[])
     {
         if(runmode_Gaunt_factor(rp)) exit_failure();
     }
+    else if(mode=="gaunt-factor-soft")
+    {
+        if(runmode_Gaunt_factor_soft(rp)) exit_failure();
+    }
     else
     {
         if(runmode_standard(rp)) exit_failure();

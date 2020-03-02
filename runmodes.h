@@ -18,4 +18,6 @@ bool runmode_thermal_average(runparams &rp);
 
 bool runmode_Gaunt_factor(runparams& rp);
 
+bool runmode_Gaunt_factor_soft(runparams& rp);
+
 #endif
