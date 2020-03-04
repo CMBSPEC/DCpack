@@ -45,6 +45,7 @@ class DCintegrand
     bool ask_is_conditional_kernel();
     
     bool ask_is_w2_small();
+    bool ask_is_o2_small();
     
     double set_integrand_ExternalIntegrator(double mu02);
     std::pair<double, double> Discriminant_w1_lim(double w1);

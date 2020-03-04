@@ -24,6 +24,7 @@ using boost::math::spherical_harmonic_r;
 extern const double DC_FUN_EPSREL = .9e-4; //3.e-4;
 extern const double DC_FUN_EPSABS = 1.e-15;
 extern const double DC_FUN_W2SOFT = 1.e-4;//fine tuned value, should be fine in most cases
+extern const double DC_FUN_O2SOFT = 5.e-8;//[TODO] fine tune this value
 extern const double DC_FUN_eHARD = 1.e6; //[TODO] fine tune this value
 
 
@@ -75,7 +76,7 @@ static int Integrand(const int *ndim, const cubareal xx[],
         std::cout << "DCintegrand has been initialized\n";
     }
     
-    if(dcint.ask_is_w2_small())
+    if(dcint.ask_is_w2_small() || dcint.ask_is_o2_small())
     {
         if(dcint.set_constellation_w2_soft(xx))
         {
@@ -2058,6 +2059,12 @@ bool DCintegrand::ask_is_conditional_kernel()
 bool DCintegrand::ask_is_w2_small()
 {
     return dcp.w2 < DC_FUN_W2SOFT;
+}
+
+//---------------------------------------------------------------------------------------
+bool DCintegrand::ask_is_o2_small()
+{
+    return dcp.w2 * dcp.Om0 /(dcp.eps + dcp.Om0) < DC_FUN_O2SOFT;
 }
 
 //---------------------------------------------------------------------------------------
