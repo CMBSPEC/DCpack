@@ -199,7 +199,10 @@ bool runmode_standard(runparams &rp)
             double probability = 0.;
             int fail = 0; 
             
-            if(rp.dcpar.w2<DC_FUN_W2SOFT && rp.dcpar.eps > DC_FUN_eHARD)
+            if((rp.dcpar.w2*rp.dcpar.Om0) < ((rp.dcpar.Om0 + rp.dcpar.eps -1.)*DC_FUN_W2SOFT)
+               && rp.dcpar.eps > rp.dcpar.Om0
+               && (rp.dcpar.eps > DC_FUN_eHARD || rp.dcpar.Om0 > 100.)                 
+              )
             {
                 double w1_a= 1.;
                 double w1_b= 4.*rp.dcpar.eps*rp.dcpar.eps/(1+4*rp.dcpar.eps*rp.dcpar.Om0);
@@ -618,7 +621,20 @@ bool thread_split(double w2min, double w2max, runparams& rp, std::ofstream &ofil
         double probability = 0.;
         int fail = 0;
         
-        if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+        if((rp.dcpar.w2*rp.dcpar.Om0) < ((rp.dcpar.Om0 + rp.dcpar.eps -1.)*DC_FUN_W2SOFT)
+               && rp.dcpar.eps > rp.dcpar.Om0
+               && (rp.dcpar.eps > DC_FUN_eHARD || rp.dcpar.Om0 > 100.)                 
+              )
+        {
+            double w1_a= 1.;
+            double w1_b= 4.*rp.dcpar.eps*rp.dcpar.eps/(1+4*rp.dcpar.eps*rp.dcpar.Om0);
+            H_w2 = Integrate_using_Patterson_adaptive(w1_a, w1_b,
+                                                DC_FUN_EPSREL, DC_FUN_EPSABS,
+                                                &Gsoft_ur,
+                                                &rp.dcpar
+                                                );
+        }
+        else if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
         {
             probability = 2.;
             printerror("in DCintegrator", efile);
@@ -1079,8 +1095,26 @@ bool runmode_Gaunt_factor_soft(runparams& rp)
             double error = 0.;
             double probability = 0.;
             int fail = 0;
-            
-            if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+        
+            if((rp.dcpar.w2*rp.dcpar.Om0) < ((rp.dcpar.Om0 + rp.dcpar.eps -1.)*DC_FUN_W2SOFT)
+               && rp.dcpar.eps > rp.dcpar.Om0
+               && (rp.dcpar.eps > DC_FUN_eHARD || rp.dcpar.Om0 > 100.)                 
+              )
+            {
+                double w1_a= 1.;
+                double w1_b= /*rp.dcpar.eps / rp.dcpar.Om0*/ 4.*rp.dcpar.eps*rp.dcpar.eps/(1+4*rp.dcpar.eps*rp.dcpar.Om0);
+                
+                std::cout << w1_a << " " << w1_b << std::endl;
+                
+                H_w2 = Integrate_using_Patterson_adaptive(w1_a, w1_b,
+                                                  DC_FUN_EPSREL, 1.e-60,
+                                                  &Gsoft_ur,
+                                                  &rp.dcpar
+                                                 );
+                
+                std::cout << std::endl << H_w2 << std::endl;
+            }
+            else if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
             {
                 probability = 2.;
                 printerror("in DCintegrator");

@@ -24,8 +24,8 @@ using boost::math::spherical_harmonic_r;
 extern const double DC_FUN_EPSREL = .9e-4; //3.e-4;
 extern const double DC_FUN_EPSABS = 1.e-15;
 extern const double DC_FUN_W2SOFT = 1.e-4;//fine tuned value, should be fine in most cases
-extern const double DC_FUN_O2SOFT = 4.e-8;//[TODO] fine tune this value
-extern const double DC_FUN_eHARD = 1.e6; //[TODO] fine tune this value
+extern const double DC_FUN_O2SOFT = 1.e-6;// anything less than 1.e-4 should be fine
+extern const double DC_FUN_eHARD = 1.e3; //
 
 
 //#define W1_TOL 1.e-5
