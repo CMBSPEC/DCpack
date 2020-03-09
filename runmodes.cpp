@@ -932,11 +932,11 @@ bool runmode_Gaunt_factor(runparams& rp)
     
 // determine photon thermal average boundaries ----------------------------------------
     double numxg = 2000.;
-    double xgmax = 40./theta_g;
+    double xgmax = 40.;
     double xmin = 1.e-4;
     
-    double ln_x0_min = log(xmin*theta_g);
-    double ln_x0_max = log(xgmax*theta_g);
+    double ln_x0_min = log(xmin);
+    double ln_x0_max = log(xgmax);
     
     double del_ln_x0 = (ln_x0_max-ln_x0_min)/(numxg-1);
         
@@ -1053,79 +1053,342 @@ bool runmode_Gaunt_factor(runparams& rp)
 //========================================================================================
 bool runmode_Gaunt_factor_soft(runparams& rp)
 {
+// run parameters, they should be fine, but might need to be modified -----------------
+    double pmin= 1.e-2, pmax= 1.e4;
+    double omin= 1.e-8, omax= 1.e4;
+    
+    double themin= 2.e-7, themax= 1.e-3;
+    double thgmin= 2.e-7, thgmax= 1.e-3;
+    
+    double nump= 200, numo= 400;
+    double numthe= 300, numthg= 300;
+    
+// determine electron thermal average boundaries --------------------------------------
+    double xemin = 1.e-3, xemax = 30.;
+    double numxe = 500.;
+
+// determine photon thermal average boundaries ----------------------------------------
+    double numxg = 500.;
+    double xgmin= .1, xgmax = 40.;
+    double xmin = 1.e-4;
+    
+// other parameters needed, do not touch ----------------------------------------------
     rp.dcpar.w2= 1.e-5;
     rp.dcpar.wmin = 1.e-6;
     
-    double pmin= 1.e-2, pmax= 1.e5;
-    double omin= 1.e-5, omax= 1.e5;
-    
-    double nump= 400, numo= 400;
-    
-    std::ofstream ofile("output/Gaunt_soft.dat");
-    
-    ofile << "# Soft w2 exact gaunt factor as a function of (p,omega)\n";
-    ofile << "# the file is structured as:\n";
-    ofile << "# 0, omega_0, ..., omega_N\n";
-    ofile << "# p_0, G(p_0,o_0), ..., G(p_0,o_N)\n";
-    ofile << "# ...\n";
-    ofile << "# p_M, ...\n#\n";
-    
-    ofile << std::setprecision(6);
-    
-    ofile << "0";
-    for(int io=0; io<numo; io++)
+// vectors to store the stuff ---------------------------------------------------------
+    std::vector<double> ps, omegas, gaunts;
+    auto vector_index = [numo](int i_p, int i_om)
     {
-        ofile << "\t" << omin * pow(omax/omin, double(io)/double(numo-1));
-    }
-    ofile << std::endl;
+        int ind = i_p*numo + i_om;    
+        return ind;
+    };
     
-    for(int ip=0; ip<nump; ip++)
+    auto is_double_diff = [](double a, double b)
     {
-        std::cout << "\r" << ip+1 << "/" << nump;
+        return std::fabs(a-b)/(a+b) > 1.e-5;
+    };
+    
+// try to open the dirac delta file and choose runmode accordingly --------------------
+    std::ifstream ifile("output/Gaunt_soft.dat");
+    if(ifile.is_open()) // running in thermal average mode
+    {
+        printfineline();
+        std::cout << "Running in thermal average mode\n";
         
-        rp.dcpar.p_mom = pmin * pow(pmax/pmin, double(ip)/double(nump-1));
-        rp.deduce_eps_beta();
-        ofile << rp.dcpar.p_mom;
+    // Reading file
+        std::string header;
+        for(int i= 0; i<7; i++) getline(ifile, header);
+        
+        double input;
+        ifile >> input; // get rid of the first 0
         
         for(int io=0; io<numo; io++)
         {
-            rp.dcpar.Om0 = omin * pow(omax/omin, double(io)/double(numo-1));
-            
-            double H_w2 = 0.;
-            double error = 0.;
-            double probability = 0.;
-            int fail = 0;
-        
-            if((rp.dcpar.w2*rp.dcpar.Om0) < ((rp.dcpar.Om0 + rp.dcpar.eps -1.)*DC_FUN_W2SOFT)
-               && rp.dcpar.eps > rp.dcpar.Om0
-               && (rp.dcpar.eps > DC_FUN_eHARD || rp.dcpar.Om0 > 100.)                 
-              )
+            double o = omin * pow(omax/omin, double(io)/double(numo-1));
+            ifile >> input;
+            if(is_double_diff(input,o))
             {
-                double w1_a= 1.;
-                double w1_b= /*rp.dcpar.eps / rp.dcpar.Om0*/ 4.*rp.dcpar.eps*rp.dcpar.eps/(1+4*rp.dcpar.eps*rp.dcpar.Om0);
-                
-                std::cout << w1_a << " " << w1_b << std::endl;
-                
-                H_w2 = Integrate_using_Patterson_adaptive(w1_a, w1_b,
-                                                  DC_FUN_EPSREL, 1.e-60,
-                                                  &Gsoft_ur,
-                                                  &rp.dcpar
-                                                 );
-                
-                std::cout << std::endl << H_w2 << std::endl;
+                std::stringstream mess;
+                mess << "calculated and retrieved omega don't match\nnew= " << o
+                     << ",\told= " << input;
+                printerror(mess.str());
+                return true;
             }
-            else if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+            omegas.push_back(o);
+        }
+        
+        for(int ip=0; ip<nump; ip++)
+        {
+            double p = pmin * pow(pmax/pmin, double(ip)/double(nump-1));
+            
+            ifile >> input;
+            if(is_double_diff(input,p))
             {
-                probability = 2.;
-                printerror("in DCintegrator");
+                std::stringstream mess;
+                mess << "calculated and retrieved p don't match\nnew= " << p
+                     << ",\told= " << input;
+                printerror(mess.str());
                 return true;
             }
             
-            ofile << "\t" << H_w2;
+            ps.push_back(p);
+            
+            for(int io=0; io<numo; io++)
+            {
+                ifile >> input;
+                gaunts.push_back(input);
+            }
         }
-        ofile << std::endl;        
-    }
+        ifile.close();
+        
+    // thermally average electrons ----------------------------------------------------
+        std::ofstream ofile("output/Gaunt_soft_the.dat");
     
+        ofile << "# Soft w2 exact gaunt factor as a function of (theta_e,omega)\n";
+        ofile << "# the file is structured as:\n";
+        ofile << "# 0, omega_0, ..., omega_N\n";
+        ofile << "# theta_e_0, G(theta_e_0,o_0), ..., G(theta_e_0,o_N)\n";
+        ofile << "# ...\n";
+        ofile << "# theta_e_M, ...\n#\n";
+        
+        ofile << "0";
+        for(int io=0; io<numo; io++)
+        {
+            ofile << "\t" << omegas[io];
+        }
+        ofile << std::endl;
+        
+        for(int it=0; it<numthe; it++)
+        {
+            std::cout << "\rthe: " << it+1 << "/" << numthe;
+            
+            double theta_e = themin * pow(themax/themin, double(it)/double(numthe-1));
+            
+            ofile << theta_e;
+            
+            double ln_p_min = log(sqrt(theta_e*xemin));
+            double ln_p_max = log(sqrt(theta_e*xemax));
+    
+            double del_ln_p = (ln_p_max-ln_p_min)/(numxe-1);
+    
+        // determine MaxwellJuttner normalization -------------------------------------
+            double Norm= 0.;
+            for(int i=0; i<numxe; i++)
+            {
+                double p = exp(del_ln_p*i + ln_p_min);            
+                double f = MaxwellJuttner(p, theta_e);        
+                Norm += p*p*p * f;
+            }
+            Norm *= del_ln_p;
+            
+            
+            for(int io=0; io<numo; io++)
+            {
+                double wH_term = 0.;
+                double p3_f;
+            
+                for(int ip=0; ip<numxe; ip++)
+                {
+                    double p = exp(del_ln_p*ip + ln_p_min);
+                    p3_f = p*p*p * MaxwellJuttner(p, theta_e)/Norm;
+                
+                    int i_p = std::max(0., floor(log(p/pmin)/log(pmax/pmin) * (nump-1)));
+                    
+                    if(p > pmax)
+                    {
+                        std::stringstream mess;
+                        mess << "table run out of p's. Required p= " << p << ", maximum p= " << pmax;
+                        printerror(mess.str());
+                        
+                        return true;
+                    }
+                    
+                    if((p < ps[i_p] || p > ps[i_p+1]) && p>=ps[0])
+                    {
+                        std::stringstream mess;
+                        mess << "p was not retrieved correctly, index= " 
+                             <<i_p << ": " << ps[i_p] << " !< " << p << " !< " <<ps[i_p+1];                        
+                        printerror(mess.str());
+                        
+                        return true;
+                    }
+                    
+                    double x= p-ps[i_p];
+                    
+                    double gaunt =   gaunts[vector_index(i_p, io)]*(1.-x) 
+                                   + gaunts[vector_index(i_p+1, io)]*x;
+                    
+                    wH_term += p3_f * gaunt;
+                    
+                    
+    //                 else w2 > wmax/2 hence wH = 0.;
+                    
+    //                 ofile << p << "\t" << pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) << "\t" << p*p*p * f / Norm << "\t" << wH << std::endl;
+                }
+                
+                ofile << "\t" << wH_term * del_ln_p;
+            }
+            ofile << std::endl;        
+        }
+        
+        ofile.close();
+        
+    // thermally average photons ------------------------------------------------------
+        ofile.open("output/Gaunt_soft_thg.dat");
+    
+        ofile << "# Soft w2 exact gaunt factor as a function of (theta_g,p)\n";
+        ofile << "# the file is structured as:\n";
+        ofile << "# 0, p_0, ..., p_N\n";
+        ofile << "# theta_g_0, G(theta_g_0,p_0), ..., G(theta_g_0,p_N)\n";
+        ofile << "# ...\n";
+        ofile << "# theta_g_M, ...\n#\n";
+        
+        ofile << "0";
+        for(int ip=0; ip<numo; ip++)
+        {
+            ofile << "\t" << ps[ip];
+        }
+        ofile << std::endl;
+        
+        for(int it=0; it<numthe; it++)
+        {
+            std::cout << "\rthg: " << it+1 << "/" << numthg;
+            
+            double theta_g = thgmin * pow(thgmax/thgmin, double(it)/double(numthg-1));
+            
+            ofile << theta_g;
+            
+            double ln_x0_min = log(xgmin);
+            double ln_x0_max = log(xgmax);
+            
+            double del_ln_x0 = (ln_x0_max-ln_x0_min)/(numxg-1);
+        
+        // integral over x0 ------------------------------------------------------------
+
+            for(int ip=0; ip<nump; ip++)
+            {
+                double wH_term = 0.;
+                double o5_nplnpl;
+            
+                for(int i_x0= 0; i_x0 < numxg; i_x0++)
+                {
+                    double x0 = exp(del_ln_x0*i_x0 + ln_x0_min);
+                    
+                    double om0 = x0 * theta_g;
+                    double mu= 0.;
+            
+                    o5_nplnpl = pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0, mu));
+                    
+                    int i_o = std::max(0., floor(log(om0/omin)/log(omax/omin) * (numo-1)));
+            
+                    if(om0 > omax)
+                    {
+                        std::stringstream mess;
+                        mess << "table run out of omega's. Required om= " << om0 << ", maximum om= " << omax;
+                        printerror(mess.str());
+                        
+                        return true;
+                    }
+                    
+                    if((om0 < omegas[i_o] || om0 > omegas[i_o+1]) && om0>=omegas[0])
+                    {
+                        std::stringstream mess;
+                        mess << "om0 was not retrieved correctly, index= " 
+                             <<i_o << ": " << omegas[i_o] << " !< " << om0 << " !< " <<omegas[i_o+1];                        
+                        printerror(mess.str());
+                        
+                        return true;
+                    }
+                    
+                    double x= om0-omegas[i_o];
+                    
+                    double gaunt =   gaunts[vector_index(ip, i_o)]*(1.-x) 
+                                   + gaunts[vector_index(ip, i_o)]*x;
+                    
+                    wH_term += o5_nplnpl * gaunt;
+                    
+                }
+                
+                ofile << "\t" << wH_term * del_ln_x0;
+            }
+            ofile << std::endl;        
+        }
+        
+        ofile.close();
+    }
+    else // running in dirac delta mode
+    {
+        printfineline();
+        std::cout << "Running in dirac delta mode\n";
+        
+        ifile.close();
+        
+        std::ofstream ofile("output/Gaunt_soft.dat");
+    
+        ofile << "# Soft w2 exact gaunt factor as a function of (p,omega)\n";
+        ofile << "# the file is structured as:\n";
+        ofile << "# 0, omega_0, ..., omega_N\n";
+        ofile << "# p_0, G(p_0,o_0), ..., G(p_0,o_N)\n";
+        ofile << "# ...\n";
+        ofile << "# p_M, ...\n#\n";
+        
+        ofile << std::setprecision(6);
+        
+        ofile << "0";
+        for(int io=0; io<numo; io++)
+        {
+            double o = omin * pow(omax/omin, double(io)/double(numo-1));
+            ofile << "\t" << o;
+        }
+        ofile << std::endl;
+        
+        for(int ip=0; ip<nump; ip++)
+        {
+            std::cout << "\r" << ip+1 << "/" << nump;
+            
+            rp.dcpar.p_mom = pmin * pow(pmax/pmin, double(ip)/double(nump-1));
+            rp.deduce_eps_beta();
+            ofile << rp.dcpar.p_mom;
+            
+            for(int io=0; io<numo; io++)
+            {
+                rp.dcpar.Om0 = omin * pow(omax/omin, double(io)/double(numo-1));
+                
+                double H_w2 = 0.;
+                double error = 0.;
+                double probability = 0.;
+                int fail = 0;
+            
+                if((rp.dcpar.w2*rp.dcpar.Om0) < ((rp.dcpar.Om0 + rp.dcpar.eps -1.)*DC_FUN_W2SOFT)
+                && rp.dcpar.Om0 < 50.
+                && rp.dcpar.eps > DC_FUN_eHARD                 
+                )
+                {
+                    double w1_a= 1.;
+                    double w1_b= /*rp.dcpar.eps / rp.dcpar.Om0*/ 4.*rp.dcpar.eps*rp.dcpar.eps/(1+4*rp.dcpar.eps*rp.dcpar.Om0);
+                    
+                    H_w2 = Integrate_using_Patterson_adaptive(w1_a, w1_b,
+                                                    DC_FUN_EPSREL, 1.e-60,
+                                                    &Gsoft_ur,
+                                                    &rp.dcpar
+                                                    );
+                }
+                else if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+                {
+                    probability = 2.;
+                    printerror("in DCintegrator");
+                    return true;
+                }
+                
+                ofile << "\t" << H_w2;
+            }
+            ofile << std::endl;        
+        }
+        
+        ofile.close();
+    }
+
     std::cout << "\rDone. Have a great day :)" << std::endl;
     
     return false;
