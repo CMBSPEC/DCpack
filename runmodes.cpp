@@ -731,77 +731,176 @@ bool runmode_interpolate_tables(runparams& rp)
         std::cin.get();
     }
     
-//     std::ofstream ofile("test_p0.08.dat");
-    std::ofstream ofile("test.dat");
-    
-    for(int i= 0; i<10000; i++)
+    if(false)
     {
-//         double p= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
-        double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
-//         double p= .00419;
         
-//         double om= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
-        double om= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
-//         double om= .72;
+    //     std::ofstream ofile("test_p0.08.dat");
+        std::ofstream ofile("test.dat");
         
-        double eps= sqrt(p*p +1.);
-        double w_crit = 0.5*(1. + p - eps)/om;
-        double w2_max = w_crit < 1. ? 
-                        1. + eps / om - 1./om : // wmax energy
-                        (eps+p)/(eps-p + 2.*om); // w_max_constellations
-        
-        double w2= 2.e-4 * pow(w2_max/2.e-4, rand()/(double)RAND_MAX);
-        
-        double wH;
-        
-//         std::cout << tab.test() << std::endl;
-        
-//         std::cout << "table defined\n";
-        
-//         std::cout << "Interpolating\n";
-        
-        tab.get_wH(p,om,w2,wH);
-               
-        
-        rp.dcpar.w2 = w2;
-        rp.dcpar.Om0= om;
-        rp.dcpar.p_mom= p;
-        rp.deduce_eps_beta();
-        
-        rp.dcpar.wmin = 1.e-4;
-        
-        double H_w2 = 0.;
-        double error = 0.;
-        double probability = 0.;
-        int fail = 0;
-        
-        label_photons=1;
-        
-        if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+        for(int i= 0; i<10000; i++)
         {
-            probability = 2.;
-            printerror("in DCintegrator");
-            return true;
+    //         double p= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
+            double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
+    //         double p= .00419;
+            
+    //         double om= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
+            double om= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
+    //         double om= .72;
+            
+            double eps= sqrt(p*p +1.);
+            double w_crit = 0.5*(1. + p - eps)/om;
+            double w2_max = w_crit < 1. ? 
+                            1. + eps / om - 1./om : // wmax energy
+                            (eps+p)/(eps-p + 2.*om); // w_max_constellations
+            
+            double w2= 2.e-4 * pow(w2_max/2.e-4, rand()/(double)RAND_MAX);
+            
+            double wH;
+            
+    //         std::cout << tab.test() << std::endl;
+            
+    //         std::cout << "table defined\n";
+            
+    //         std::cout << "Interpolating\n";
+            
+            tab.get_wH(p,om,w2,wH);
+                
+            
+            rp.dcpar.w2 = w2;
+            rp.dcpar.Om0= om;
+            rp.dcpar.p_mom= p;
+            rp.deduce_eps_beta();
+            
+            rp.dcpar.wmin = 1.e-4;
+            
+            double H_w2 = 0.;
+            double error = 0.;
+            double probability = 0.;
+            int fail = 0;
+            
+            label_photons=1;
+            
+            if(DCintegrator(rp.dcpar, &H_w2, &error, &probability, &fail))
+            {
+                probability = 2.;
+                printerror("in DCintegrator");
+                return true;
+            }
+            
+            if(probability < 1.e-18)
+            ofile << p << " " << om << " " << w2 << "  " << wH/H_w2-1. << "  " << wH << "  " << H_w2 << " " << probability << "\n" /*<< std::fixed << probability*/ ;
+            
+            if(!(i%100))
+            {
+                std::cout << "file updated" << std::endl;
+                ofile.flush();
+            }
+            
+    //         if(wH/H_w2-1. > 3.e-2) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
+            
+    //         std::cout << std::endl;
+        
+    //         std::cin.get();
         }
         
-        if(probability < 1.e-18)
-        ofile << p << " " << om << " " << w2 << "  " << wH/H_w2-1. << "  " << wH << "  " << H_w2 << " " << probability << "\n" /*<< std::fixed << probability*/ ;
-        
-        if(!(i%100))
-        {
-            std::cout << "file updated" << std::endl;
-            ofile.flush();
-        }
-        
-//         if(wH/H_w2-1. > 3.e-2) std::cout << " !!! ATTENZIONE !!! " << wH/H_w2-1.;
-        
-//         std::cout << std::endl;
-    
-//         std::cin.get();
+        ofile.close();
     }
     
-    ofile.close();
     
+    if(true)
+    {
+        std::ifstream ifile("../Results/OUTPUT_omega1/p0.001_Om1..dat");
+        std::ofstream ofile("../Results/OUTPUT_omega1/p0.001_Om1._Low.dat");
+        
+        std::string input; 
+        std::getline(ifile,input);
+        std::getline(ifile,input);
+        std::getline(ifile,input);
+        for(int i=0; i<4; i++)
+        {ifile >> input;
+        std::cout << input << std::endl;}
+        
+        double p= -1.+pow(std::stod(input),2);
+        
+        std::cout << "e= " << input;
+        std::cout << "\np= " << p;
+        
+        std::getline(ifile,input);
+        std::getline(ifile,input);
+        
+        for(int i=0; i<4; i++) ifile >> input;
+        double om= std::stod(input);
+        
+        std::cout << "\nom= " << input;
+        
+        std::getline(ifile,input);
+        std::getline(ifile,input);
+        std::getline(ifile,input);
+        std::getline(ifile,input);
+        std::getline(ifile,input);
+        
+        while(true)
+        {
+            double w2;
+            ifile >> w2;
+            
+            if(ifile.eof()) break;
+            
+            ofile << w2 << "\t"; 
+            
+            double wH=0.;
+            
+            if(tab.check_p_om_w(p,om,w2))
+            {
+                if(tab.get_wH(p,om,w2,wH))
+                {
+                    return true;
+                }
+            }
+            
+            ifile >> w2;// wH_tot
+            std::getline(ifile,input);
+            
+            ofile << w2 << "\t"; //tot
+            
+            ofile << wH << "\t" << w2-wH << "\n";            
+        }
+        
+        
+        
+        
+        
+// //         double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
+// //         double p= .00419;
+//         
+// //         double om= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
+//         double om= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
+// //         double om= .72;
+//         
+//         double eps= sqrt(p*p +1.);
+//         double w_crit = 0.5*(1. + p - eps)/om;
+//         double w2_max = w_crit < 1. ? 
+//                         1. + eps / om - 1./om : // wmax energy
+//                         (eps+p)/(eps-p + 2.*om); // w_max_constellations
+//         
+//         double w2= 2.e-4 * pow(w2_max/2.e-4, rand()/(double)RAND_MAX);
+//         
+//         double wH;
+//         
+// //         std::cout << tab.test() << std::endl;
+//         
+// //         std::cout << "table defined\n";
+//         
+// //         std::cout << "Interpolating\n";
+//         
+//         tab.get_wH(p,om,w2,wH);
+//         
+//         ofile << 
+        
+        
+        ifile.close();
+        ofile.close();
+    }
     
     return false;
 }
@@ -969,7 +1068,7 @@ bool runmode_Gaunt_factor(runparams& rp)
         
     // forward process -------------------------------------------------------------
         double ln_x0_min = log(x2+xmin);
-        double ln_x0_max = log(xgmax*theta_g);
+        double ln_x0_max = log(xgmax);
         
         double del_ln_x0 = (ln_x0_max-ln_x0_min)/(numxg-1);
         
@@ -1216,7 +1315,7 @@ bool runmode_Gaunt_factor_soft(runparams& rp)
                     
                     double x= p-ps[i_p];
                     
-                    double gaunt =   gaunts[vector_index(i_p, io)]*(1.-x) 
+                    double gaunt =   gaunts[vector_index(i_p,   io)]*(1.-x) 
                                    + gaunts[vector_index(i_p+1, io)]*x;
                     
                     wH_term += p3_f * gaunt;
@@ -1303,8 +1402,8 @@ bool runmode_Gaunt_factor_soft(runparams& rp)
                     
                     double x= om0-omegas[i_o];
                     
-                    double gaunt =   gaunts[vector_index(ip, i_o)]*(1.-x) 
-                                   + gaunts[vector_index(ip, i_o)]*x;
+                    double gaunt =   gaunts[vector_index(ip, i_o  )]*(1.-x) 
+                                   + gaunts[vector_index(ip, i_o+1)]*x;
                     
                     wH_term += o5_nplnpl * gaunt;
                     
@@ -1316,6 +1415,93 @@ bool runmode_Gaunt_factor_soft(runparams& rp)
         }
         
         ofile.close();
+        
+    // gould limit photon thermal average ---------------------------------------------
+        
+        double Gaunt= 0.;
+        double o2_c= 1.e-4;
+        double thg_c= 1.e-7;
+        double p_c= 1.e-4;
+        
+        double ln_x0_min = log(2.*o2_c*thg_c);
+        double ln_x0_max = log(xgmax);
+            
+        double del_ln_x0 = (ln_x0_max-ln_x0_min)/(numxg-1);
+        double wH_term = 0.;
+        double o5_nplnpl;
+                
+        for(int i_x0= 0; i_x0 < numxg; i_x0++)
+        {
+            double x0 = exp(del_ln_x0*i_x0 + ln_x0_min);
+            
+            double om0 = x0 * thg_c;
+            double w2= o2_c/om0;
+
+            double mu= 0.;
+    
+            o5_nplnpl = pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0*(1-w2), mu));
+            
+        // determine omega index ------------------------------------------------------
+            int i_o = std::max(0., floor(log(om0/omin)/log(omax/omin) * (numo-1)));
+    
+            if(om0 > omax)
+            {
+                std::stringstream mess;
+                mess << "table run out of omega's. Required om= " << om0 << ", maximum om= " << omax;
+                printerror(mess.str());
+                
+                return true;
+            }
+            
+            if((om0 < omegas[i_o] || om0 > omegas[i_o+1]) && om0>=omegas[0])
+            {
+                std::stringstream mess;
+                mess << "om0 was not retrieved correctly, index= " 
+                        <<i_o << ": " << omegas[i_o] << " !< " << om0 << " !< " <<omegas[i_o+1];                        
+                printerror(mess.str());
+                
+                return true;
+            }
+        
+        // determine p index ----------------------------------------------------------
+            int i_p = std::max(0., floor(log(p_c/pmin)/log(pmax/pmin) * (nump-1)));
+                    
+            if(p_c > pmax)
+            {
+                std::stringstream mess;
+                mess << "table run out of p's. Required p= " << p_c << ", maximum p= " << pmax;
+                printerror(mess.str());
+                
+                return true;
+            }
+            
+            if((p_c < ps[i_p] || p_c > ps[i_p+1]) && p_c>=ps[0])
+            {
+                std::stringstream mess;
+                mess << "p was not retrieved correctly, index= " 
+                        <<i_p << ": " << ps[i_p] << " !< " << p_c << " !< " <<ps[i_p+1];                        
+                printerror(mess.str());
+                
+                return true;
+            }
+            
+            double xo= om0-omegas[i_o];
+            double xp= p_c-ps[i_p];
+            
+            double gaunt =   (  
+                                gaunts[vector_index(i_p  , i_o)]*(1.-xp) 
+                              + gaunts[vector_index(i_p+1, i_o)]*xp
+                             ) * (1.-xo)
+                           + (
+                                gaunts[vector_index(i_p  , i_o+1)]*(1.-xp) 
+                              + gaunts[vector_index(i_p+1, i_o+1)]*xp
+                             ) * xo;
+            
+            wH_term += o5_nplnpl * gaunt * H_Gould(w2);
+            
+        }
+        
+        Gaunt = wH_term * del_ln_x0;
     }
     else // running in dirac delta mode
     {

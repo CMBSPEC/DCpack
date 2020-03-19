@@ -2,6 +2,7 @@
 #include <cmath>
 #include <fstream>
 #include <vector>
+#include <sstream>
 
 #include "GenericFunctions.h"
 #include "Tools/TrilinearInterpolation.h"
@@ -9,12 +10,12 @@
 #include "InterpolateTables.h"
 #include <iomanip>
 
-const int NUM_OM = 100;
+const int NUM_OM = 125;
 const int NUM_W2 = 100;
-const int NUM_P_BL = 66;
+const int NUM_P_BL = 147;
 
 const double P_MIN = 1.e-4;
-const double P_MAX = 1.;
+const double P_MAX = 7.931016603333;
 const double O_MIN = 1.e-4;
 const double O_MAX = 10.;
 const double W_MIN = 1.e-4;
@@ -240,7 +241,7 @@ bool table_data::load_data()
 {
     double pp=0., tt=0.;
     
-    std::string opath = "Data/Tables2/";
+    std::string opath = "Data/Tables3/";
     
     for(int i= p_ind_i; i <= p_ind_f; i++)
     {
@@ -506,10 +507,10 @@ bool consolidate_table_data::load_data()
     for(int i= p_ind_i; i <= p_ind_f; i++)
     {
         std::ifstream file;
-        file.open("Data/Tables/p_" +itoa_with_padding(i,4) + name_append + ".dat");
+        file.open("Data/Tables3/p_" +itoa_with_padding(i,4) + name_append + ".dat");
         if(!file.is_open())
         {
-            printerror("file \"Data/Tables/p_" + itoa_with_padding(i,4) + name_append 
+            printerror("file \"Data/Tables3/p_" + itoa_with_padding(i,4) + name_append 
                        + ".dat" + "\" could not be opened");
             return true;
         }
@@ -619,6 +620,9 @@ bool consolidate_table_data::consolidate()
                                 if(i_o_p >= num_om)
                                 {
                                     printerror("vabbè ciaone");
+                                    std::stringstream mess;
+                                    mess << i_p << " " << i_o_p;
+                                    printerror(mess.str());
                                     exit(1);
                                 }
                             }
@@ -630,6 +634,9 @@ bool consolidate_table_data::consolidate()
                                 if(i_o_pp >= num_om)
                                 {
                                     printerror("vabbè ciaone");
+                                    std::stringstream mess;
+                                    mess << i_p << " " << i_o_p;
+                                    printerror(mess.str());
                                     exit(1);
                                 }
                             }while(probs[vector_index(i_p, i_o_pp, i_w)] > max_accepted_prob);
@@ -668,6 +675,9 @@ bool consolidate_table_data::consolidate()
                                 if(i_o_m < 0)
                                 {
                                     printerror("vabbè ciaone");
+                                    std::stringstream mess;
+                                    mess << i_p << " " << i_o << " " << probs[vector_index(i_p, i_o, i_w)];
+                                    printerror(mess.str());
                                     exit(1);
                                 }
                             }
@@ -679,6 +689,9 @@ bool consolidate_table_data::consolidate()
                                 if(i_o_mm < 0)
                                 {
                                     printerror("vabbè ciaone");
+                                    std::stringstream mess;
+                                    mess << i_p << " " << i_o << " " << probs[vector_index(i_p, i_o, i_w)];
+                                    printerror(mess.str());
                                     exit(1);
                                 }
                             }while(probs[vector_index(i_p, i_o_mm, i_w)] > max_accepted_prob);
