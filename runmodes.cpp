@@ -865,42 +865,79 @@ bool runmode_interpolate_tables(runparams& rp)
             
             ofile << wH << "\t" << w2-wH << "\n";            
         }
-        
-        
-        
-        
-        
-// //         double p= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
-// //         double p= .00419;
-//         
-// //         double om= .1 * pow(.9/.1, rand()/(double)RAND_MAX);
-//         double om= 2.e-4 * pow(.1/2.e-4, rand()/(double)RAND_MAX);
-// //         double om= .72;
-//         
-//         double eps= sqrt(p*p +1.);
-//         double w_crit = 0.5*(1. + p - eps)/om;
-//         double w2_max = w_crit < 1. ? 
-//                         1. + eps / om - 1./om : // wmax energy
-//                         (eps+p)/(eps-p + 2.*om); // w_max_constellations
-//         
-//         double w2= 2.e-4 * pow(w2_max/2.e-4, rand()/(double)RAND_MAX);
-//         
-//         double wH;
-//         
-// //         std::cout << tab.test() << std::endl;
-//         
-// //         std::cout << "table defined\n";
-//         
-// //         std::cout << "Interpolating\n";
-//         
-//         tab.get_wH(p,om,w2,wH);
-//         
-//         ofile << 
+ 
         
         
         ifile.close();
         ofile.close();
     }
+    
+// Cannot be used I need the whole thing not only the low energy emissivity
+//     if(true)
+//     {
+//         std::ifstream ifile("output/OUTPUT_omega1/CS_p0.5_Om1.dat");
+//         std::ofstream ofile("output/OUTPUT_omega1/p0.5_Om1.dat_2");
+//         
+//         std::string input; 
+//         std::getline(ifile,input);
+//         std::getline(ifile,input);
+//         std::getline(ifile,input);
+//         for(int i=0; i<4; i++)
+//         {ifile >> input;
+//         std::cout << input << std::endl;}
+//         
+//         double p= -1.+pow(std::stod(input),2);
+//         
+//         std::cout << "e= " << input;
+//         std::cout << "\np= " << p;
+//         
+//         std::getline(ifile,input);
+//         std::getline(ifile,input);
+//         
+//         for(int i=0; i<4; i++) ifile >> input;
+//         double om= std::stod(input);
+//         
+//         std::cout << "\nom= " << input;
+//         
+//         std::getline(ifile,input);
+//         std::getline(ifile,input);
+//         std::getline(ifile,input);
+//         std::getline(ifile,input);
+//         std::getline(ifile,input);
+//         
+//         while(true)
+//         {
+//             double w2;
+//             ifile >> w2;
+//             
+//             if(ifile.eof()) break;
+//             
+//             ofile << w2 << "\t"; 
+//             
+//             double wH=0.;
+//             
+//             if(tab.check_p_om_w(p,om,w2))
+//             {
+//                 if(tab.get_wH(p,om,w2,wH))
+//                 {
+//                     return true;
+//                 }
+//             }
+//             
+//             ifile >> w2;// wH_tot
+//             std::getline(ifile,input);
+//             
+// //             ofile << w2 << "\t"; //tot
+//             
+//             ofile << wH << /*"\t" << w2-wH << */"\n";            
+//         }
+//  
+//         
+//         
+//         ifile.close();
+//         ofile.close();
+//     }
+    
     
     return false;
 }
@@ -995,6 +1032,9 @@ bool runmode_thermal_average(runparams& rp)
 //========================================================================================
 bool runmode_Gaunt_factor(runparams& rp)
 {
+//     bool is_customSED = true;
+    bool is_customSED = false;
+    
     std::cout << "define table:\n";
         
     interp_tables tab;
@@ -1003,9 +1043,16 @@ bool runmode_Gaunt_factor(runparams& rp)
     double theta_g = 1.e-3;
     double mu = 0.;
     
-    std::cout << "select electron temperature:\ntheta_e= ";
-    std::cin >> theta_e;
-    theta_g = theta_e;
+    if(is_customSED)
+    {
+        theta_e= theta_g = 0.01;
+    }
+    else
+    {
+        std::cout << "select electron temperature:\ntheta_e= ";
+        std::cin >> theta_e;
+        theta_g = theta_e;
+    }
 //     
 //     std::cout << "select photon temperature:\ntheta_g= ";
 //     std::cin >> theta_g;
@@ -1057,34 +1104,99 @@ bool runmode_Gaunt_factor(runparams& rp)
     
 // open output file -------------------------------------------------------------------
     std::stringstream name;
-    name << "output/GauntFactor_Thg_" << theta_g << "_The_" << theta_e << "_mu_" << mu << ".dat";
+    std::string nameadd= "";
+    if(is_customSED) nameadd= "_QS";
+    name << "output/GauntFactor_Thg_" << theta_g << "_The_" << theta_e << "_mu_" << mu << nameadd << ".dat";
+//     name << "output/GauntFactor_Thg_" << theta_g << "_The_" << theta_e << "_mu_" << mu << nameadd << "_2x2.dat";
+    
+//     name << "output/single_x2.dat";
                     
     std::ofstream ofile(name.str());
+ 
+// input for stationary state ---------------------------------------------------------
+    std::ifstream ifile("SoftPhotons/Quasi-stationary-Solution.The_0.01_stim.dat");
+    if(!ifile.is_open())
+    {
+        printerror("SoftPhotons/Quasi-stationary-Solution.The_0.01_stim.dat cannot be open");
+        exit(1);
+    }
+        
+    std::string header;
+    for(int i= 0; i<2; i++) getline(ifile, header);
+    
+    std::vector<double> xQS, appQS, numQS;
+    while(true)
+    {
+        double temp;
+        ifile >> temp;
+        
+        if(ifile.eof()) break;
+        
+        std::cout << temp << " ";
+        
+        xQS.push_back(temp);
+        
+        ifile >> temp;
+        appQS.push_back(temp);
+        
+        std::cout << temp << " ";
+        
+        ifile >> temp;
+        numQS.push_back(temp);  
+        
+        std::cout << temp << "\n";
+        
+        for(int i=3; i<8; i++)
+        {
+            ifile >> temp;
+//             std::cout << temp << std::endl;
+        }
+//         exit(1);
+    }
+    ifile.close();
+    
     
 // cycle over points for plot ---------------------------------------------------------
-    for(int i_x2; i_x2 < 200; i_x2++)
+    int num_x2 = is_customSED? xQS.size()-1 : 200;
+    int first_ix2= is_customSED? 300 : 0;
+    
+    for(int i_x2= first_ix2; i_x2 < num_x2; i_x2++)
     {
-        double x2= 1.e-3 *pow(22./1.e-3,i_x2/199.);
+        double x2= is_customSED? xQS[i_x2] : 1.e-3 *pow(22./1.e-3,i_x2/199.);
         
     // forward process -------------------------------------------------------------
         double ln_x0_min = log(x2+xmin);
+//         double ln_x0_min = log(2.*x2);
         double ln_x0_max = log(xgmax);
         
         double del_ln_x0 = (ln_x0_max-ln_x0_min)/(numxg-1);
         
+        std::cout<< del_ln_x0 << std::endl;
+        
     // integral over x0 ------------------------------------------------------------
         double gaunt = 0.;
+        double gauntnum = 0.;
+        double gauntconst = 0.;
         double gaunt_aprx = 0.;
         double gaunt_aprx_th = 0.;
         
-        for(int i_x0= 0; i_x0 < numxg; i_x0++)
+        numxg = is_customSED? xQS.size()-1 : numxg;
+        for(int i_x0= is_customSED? i_x2 : 0; i_x0 < numxg; i_x0++)
         {
-            double x0 = exp(del_ln_x0*i_x0 + ln_x0_min);
+            double x0 = is_customSED? xQS[i_x0] : exp(del_ln_x0*i_x0 + ln_x0_min);
             
+            if(is_customSED) del_ln_x0 = (log(xQS[i_x0+1])-log(x0));
+            
+//             std::cout << del_ln_x0 << " " << xQS[i_x0+1] << " " << x0 << std::endl;
+            
+//             exit(1);z
 //             x0 = 12.;
             
             double om0 = x0 * theta_g;
             double w2 = x2/x0;
+            
+//             std::cout << "\n* " << w2 << " " << x2 << " " << x0 << " " << om0 << std::endl<< std::endl;
+            
             
             double wH_term = 0.;
             double p3_f, wH;
@@ -1116,28 +1228,89 @@ bool runmode_Gaunt_factor(runparams& rp)
                                                       * DC_Gaunt_th_inverse(om0, theta_e);
 //             exit(1);
             
-//             ofile << x0 << "\t" << pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) << "\t" << wH_term * del_ln_p << std::endl;
+//             ofile << x0 << "\t" << pow(x0,5) * Planckian(x0) /** (1.+Planckian(x0-x2))*/ << "\t" << wH_term * del_ln_p << std::endl;
             
-            gaunt += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu)) 
+            if(!is_customSED)
+            {
+                gaunt += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu)) 
                      * wH_term * del_ln_p;
+                     
+//                 std::cout << mu << ", " << 
+//                             pow(x0,5) << ", " <<
+//                             Planckian(x0, mu) << ", " <<
+//                             (1.+Planckian(x0-x2, mu)) << ", " <<
+//                             wH_term << ", " <<
+//                             del_ln_p << ", " <<
+//                             del_ln_x0 << std::endl;
             
-            gaunt_aprx += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu))
-                          * gaunt_therm_aprx * del_ln_p;
-                          
-            gaunt_aprx_th += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu))
-                             * gaunt_therm_aprx_th;
+                gaunt_aprx += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu))
+                            * gaunt_therm_aprx * del_ln_p;
+                            
+                gaunt_aprx_th += pow(x0,5) * Planckian(x0, mu) * (1.+Planckian(x0-x2, mu))
+                                * gaunt_therm_aprx_th;
+            }
+            else
+            {
+                mu= appQS[i_x0];
+//                 mu= 0;
+                gaunt += pow(x0,5) * Planckian(x0, mu) * (1.+ (x0-x2 < xQS[0]? 0 : Planckian(x0-x2, mu))) 
+                     * wH_term * del_ln_p * del_ln_x0;
+                     
+//                 std::cout << mu << ", " << 
+//                             pow(x0,5) << ", " <<
+//                             Planckian(x0, mu) << ", " <<
+//                             (1.+Planckian(x0-x2, mu)) << ", " <<
+//                             wH_term << ", " <<
+//                             del_ln_p << ", " <<
+//                             del_ln_x0 << std::endl;
+                     
+                mu= numQS[i_x0];
+                
+//                 mu=0;
+                gauntnum += pow(x0,5) * Planckian(x0, mu) * (1.+(x0-x2 < xQS[0]? 0 : Planckian(x0-x2, mu))) 
+                     * wH_term * del_ln_p * del_ln_x0;
+                     
+//                 std::cout << mu << ", " << 
+//                             pow(x0,5) << ", " <<
+//                             Planckian(x0, mu) << ", " <<
+//                             (1.+Planckian(x0-x2, mu)) << ", " <<
+//                             wH_term << ", " <<
+//                             del_ln_p << ", " <<
+//                             del_ln_x0 << std::endl<< std::endl;
+                     
+                mu= appQS[appQS.size()-1];
+                
+//                 std::cout << " mu " << mu 
+//                           << " " << Planckian(x0, mu) * (1.+(x0-x2 < xQS[0]? 0 : Planckian(x0-x2, mu))) 
+//                           << " " << Planckian(x0, 0) * (1.+(x0-x2 < xQS[0]? 0 : Planckian(x0-x2, 0))) 
+//                           << " " << exp(-mu)
+//                           << std::endl;
+                
+//                 mu=0;
+                gauntconst += pow(x0,5) * Planckian(x0, mu) * (1.+(x0-x2 < xQS[0]? 0 : Planckian(x0-x2, mu))) 
+                     * wH_term * del_ln_p * del_ln_x0;
+            }
+            
         }
         
     // backward process ------------------------------------------------------------
         //It should not be a thing if I did my math right
 //         ln_om_min = log(xmin);
         
+//         ofile.close();
 //         exit(1);
         
+        if(!is_customSED)
         ofile << x2 << "\t" << gaunt*del_ln_x0 << "\t" 
                             << gaunt_aprx*del_ln_x0 << "\t" 
                             << gaunt_aprx_th*del_ln_x0 << "\t"
                             << DC_Gaunt_CosmoTherm(x2, theta_e, theta_g) << "\t"
+                            /*<< wH */<< std::endl;
+        else
+        ofile << x2 << "\t" << DC_Gaunt_CosmoTherm(x2, theta_e, theta_g) * exp(-appQS[appQS.size()-1]*1.01472) << "\t"
+                            << gaunt << "\t"
+//                             << gauntnum << "\t"
+                            << gauntconst << "\t"
                             /*<< wH */<< std::endl;
     }
         
@@ -1502,6 +1675,124 @@ bool runmode_Gaunt_factor_soft(runparams& rp)
         }
         
         Gaunt = wH_term * del_ln_x0;
+        
+    // custom stationary state solution -----------------------------------------------
+    {
+        ofile.open("output/Gaunt_soft_stationary_state_Th0.01.dat");
+        double thQS= 0.01;
+    
+        ofile << "# Theta= 0.01\n";
+        ofile << "# x2\tCosmoTherm\tApprox\tNumerical\n";
+
+        ifile.open("SoftPhotons/Quasi-stationary-Solution.The_0.01_stim.dat");
+        if(!ifile.is_open())
+        {
+            printerror("SoftPhotons/Quasi-stationary-Solution.The_0.01_stim.dat cannot be open");
+            exit(1);
+        }
+        
+        for(int i= 0; i<1; i++) getline(ifile, header);
+        
+        std::vector<double> xQS, appQS, numQS;
+        while(true)
+        {
+            double temp;
+            ifile >> temp;
+            
+            if(ifile.eof()) break;
+            
+            xQS.push_back(temp);
+            
+            ifile >> temp;
+            appQS.push_back(temp);
+            
+            ifile >> temp;
+            numQS.push_back(temp);            
+        }
+        ifile.close();
+        
+        
+    // determine MaxwellJuttner normalization -------------------------------------
+        double Norm= 0.;
+        double ln_p_min = log(sqrt(thQS*xemin));
+        double ln_p_max = log(sqrt(thQS*xemax));
+
+        double del_ln_p = (ln_p_max-ln_p_min)/(numxe-1);
+        
+        for(int i=0; i<numxe; i++)
+        {
+            double p = exp(del_ln_p*i + ln_p_min);            
+            double f = MaxwellJuttner(p, thQS);        
+            Norm += p*p*p * f;
+        }
+        Norm *= del_ln_p;
+        
+        
+        for(int i_x2= 0; i_x2 < xQS.size(); i_x2++)
+        {
+            double x2= xQS[i_x2];
+        }
+        ofile.close();
+    }
+        
+        
+        
+        
+        for(int it=0; it<numthe; it++)
+        {
+            
+            
+            /*for(int io=0; io<numo; io++)
+            {
+                double wH_term = 0.;
+                double p3_f;
+            
+                for(int ip=0; ip<numxe; ip++)
+                {
+                    double p = exp(del_ln_p*ip + ln_p_min);
+                    p3_f = p*p*p * MaxwellJuttner(p, theta_e)/Norm;
+                
+                    int i_p = std::max(0., floor(log(p/pmin)/log(pmax/pmin) * (nump-1)));
+                    
+                    if(p > pmax)
+                    {
+                        std::stringstream mess;
+                        mess << "table run out of p's. Required p= " << p << ", maximum p= " << pmax;
+                        printerror(mess.str());
+                        
+                        return true;
+                    }
+                    
+                    if((p < ps[i_p] || p > ps[i_p+1]) && p>=ps[0])
+                    {
+                        std::stringstream mess;
+                        mess << "p was not retrieved correctly, index= " 
+                             <<i_p << ": " << ps[i_p] << " !< " << p << " !< " <<ps[i_p+1];                        
+                        printerror(mess.str());
+                        
+                        return true;
+                    }
+                    
+                    double x= p-ps[i_p];
+                    
+                    double gaunt =   gaunts[vector_index(i_p,   io)]*(1.-x) 
+                                   + gaunts[vector_index(i_p+1, io)]*x;
+                    
+                    wH_term += p3_f * gaunt;
+                    
+                    
+    //                 else w2 > wmax/2 hence wH = 0.;
+                    
+    //                 ofile << p << "\t" << pow(x0,5) * Planckian(x0) * (1.+Planckian(x0-x2)) << "\t" << p*p*p * f / Norm << "\t" << wH << std::endl;
+                }
+                
+                ofile << "\t" << wH_term * del_ln_p;
+            }
+            ofile << std::endl;  */      
+        }
+        
+        ofile.close();
+        
     }
     else // running in dirac delta mode
     {

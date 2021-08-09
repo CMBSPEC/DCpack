@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include "GenericFunctions.h"
+#include "parser.h"
 
 extern int dbg;
 extern int vrb;

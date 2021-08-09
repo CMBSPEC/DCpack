@@ -465,7 +465,7 @@ double Planckian(double x_gamma)
 
 double Planckian(double x_gamma, double mu)
 {
-    return 1./(exp(x_gamma)-1. + mu);
+    return 1./(exp(x_gamma + mu)-1.);
 }
 
 //----------------------------------------------------------------------------------------

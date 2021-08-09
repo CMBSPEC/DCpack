@@ -9,7 +9,6 @@
 #include <iomanip>
 
 #include "setupfunctions.h"
-#include "parser.h"
 
 extern bool is_singlew2, is_log_w, do_zoom, do_zoom_l;
 
@@ -351,10 +350,10 @@ bool runparams::parser_standard(std::vector<std::string> valid_lines)
         is_thermal_e = true;
     }
     
-    bool has_Om0 = parser_read(valid_lines, "omega0", dcpar.Om0, print_line);
-    bool has_zg = parser_read(valid_lines, "z_for_g", dcpar.theta_g, print_line);
+    bool has_Om0    = parser_read(valid_lines, "omega0",  dcpar.Om0,     print_line);
+    bool has_zg     = parser_read(valid_lines, "z_for_g", dcpar.theta_g, print_line);
     bool has_thetag = parser_read(valid_lines, "theta_g", dcpar.theta_g, print_line);
-    bool has_Tg = parser_read(valid_lines, "Tg_in_K", dcpar.theta_g, print_line);
+    bool has_Tg     = parser_read(valid_lines, "Tg_in_K", dcpar.theta_g, print_line);
     
     check= has_Om0 + has_zg + has_Tg;
     if(check==0)

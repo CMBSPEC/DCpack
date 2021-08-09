@@ -4,7 +4,7 @@
 #include <vector>
 #include <sstream>
 
-#include "GenericFunctions.h"
+// #include "GenericFunctions.h"
 #include "Tools/TrilinearInterpolation.h"
 #include "Tools/TricubicInterpolation.h"
 #include "InterpolateTables.h"
@@ -20,7 +20,31 @@ const double O_MIN = 1.e-4;
 const double O_MAX = 10.;
 const double W_MIN = 1.e-4;
 
+//========================================================================================
+// STRING FORMATTING
+//========================================================================================
+std::string itoa_with_padding(int i, int lenght, char pad)
+{
+    std::stringstream ss;
+    ss << std::setw(lenght) << std::setfill(pad) << i;
+    return ss.str();
+}
 
+//========================================================================================
+// OUTPUT FORMATTING
+//========================================================================================
+void printerror(std::string errmsg, std::ostream &out = std::cerr)
+{
+    std::stringstream text;
+    
+    text << "ERROR: " << errmsg << std::endl << std::endl;
+    
+    out << text.str();
+}
+
+//========================================================================================
+// class interp_tables
+//========================================================================================
 interp_tables::interp_tables() : tabA("A"), tabBlow("Blow"), tabBhi("Bhi")
 {
 //     std::cout << "test tab " << tabA.is_ready << std::endl;
@@ -29,6 +53,14 @@ interp_tables::interp_tables() : tabA("A"), tabBlow("Blow"), tabBhi("Bhi")
 //----------------------------------------------------------------------------------------
 bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
 {
+    if(w2<W_MIN) w2=W_MIN;
+    
+    if(!check_p_om_w(p, om0, w2))
+    {
+        wH=0.;
+        return false;
+    }
+    
     table_data *this_tab;
     
     if(p > P_MAX)
@@ -239,8 +271,6 @@ table_data::table_data(std::string region)
 //----------------------------------------------------------------------------------------
 bool table_data::load_data()
 {
-    double pp=0., tt=0.;
-    
     std::string opath = "Data/Tables3/";
     
     for(int i= p_ind_i; i <= p_ind_f; i++)
@@ -286,20 +316,17 @@ bool table_data::load_data()
                 if(prob > 2.)
                 {
                     data.push_back(0.);
-                    pp++;
                 }
                 else 
                 {
 //                     std::cout << prob << std::endl;
                     data.push_back(dat);
                 }
-                tt++;
             }
         }
         
         file.close();
     }
-    std::cout << "fail= " << (pp/tt) << "\n";
     
     is_ready = true;
     
