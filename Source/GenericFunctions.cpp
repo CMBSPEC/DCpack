@@ -1,3 +1,6 @@
+// Functions to calculate the exact differential Double Compton cross section
+// Andrea Ravenni
+
 #include <iostream>
 #include <getopt.h>
 #include <vector>

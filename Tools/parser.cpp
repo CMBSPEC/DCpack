@@ -1,3 +1,20 @@
+//========================================================================================
+//
+// Simple parser written by Boris Bolliet and Jens Chluba (Feb 2018).
+// This was motivated by a parser from Class.
+//
+// Modified by Andrea Ravenni to actually use template (Dec 2019).
+//
+// Purpose: read parameters with given identifier from parameter file.
+// It is assumed that the entry is written in the form 'id-string = entry'. 
+// Lines starting with '#' and empty lines are omitted.
+// For entries of the form 'id-string = entry entry2' currently the read functions 
+// only account for the first entry.
+//
+//========================================================================================
+// 23.04.2018: overcame problem with variable names appearing after '#' with was not at 
+// beginning of line
+
 #include <iostream>
 #include <fstream>
 #include <sstream>

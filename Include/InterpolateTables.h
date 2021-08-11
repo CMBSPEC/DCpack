@@ -1,3 +1,6 @@
+// Interpolation routine for the tabulated Double Compton cross section
+// Andrea Ravenni
+
 #ifndef INTERP_TABLES
 #define INTERP_TABLES
 

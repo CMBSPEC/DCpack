@@ -1,3 +1,6 @@
+// Adaptive sampling for 1d plots
+// Andrea Ravenni
+
 #include <vector>
 #include <cmath>
 #include <algorithm>

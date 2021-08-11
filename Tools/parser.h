@@ -1,7 +1,9 @@
 //========================================================================================
 //
-// simple parser written by Boris Bolliet and Jens Chluba (Feb 2018).
+// Simple parser written by Boris Bolliet and Jens Chluba (Feb 2018).
 // This was motivated by a parser from Class.
+//
+// Modified by Andrea Ravenni to actually use template (Dec 2019).
 //
 // Purpose: read parameters with given identifier from parameter file.
 // It is assumed that the entry is written in the form 'id-string = entry'. 
@@ -10,7 +12,8 @@
 // only account for the first entry.
 //
 //========================================================================================
-// 23.04.2018: overcame problem with variable names appearing after '#' with was not at beginning of line
+// 23.04.2018: overcame problem with variable names appearing after '#' with was not at 
+// beginning of line
 
 #ifndef PARSER
 #define PARSER

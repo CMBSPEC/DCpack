@@ -1,3 +1,6 @@
+// DCcalc run modes
+// Andrea Ravenni
+
 #include <iostream>
 #include <time.h>
 #include <vector>
@@ -660,28 +663,7 @@ bool runmode_interpolate_tables(runparams& rp)
         
     interp_tables tab;
     
-//     time_t start_time;
-//     start_time = time(0);  
-    
-//     for (int i= 0; i< 10000000; i++)
-//     {
-//         double p= 0.001;
-//         double om= 0.001;
-//         double w2= .001;
-//         double wH;
-//         
-//         tab.get_wH(p,om,w2,wH);
-//     }
-    
-    
-//     printfineline();
-//     std::cout << "Computation completed\n";
-//     std::cout << "Elapsed time: "
-//     << (time(0)-start_time)/3600 << "h "
-//     << ((time(0)-start_time)%3600)/60 << "m "
-//     << (((time(0)-start_time)%3600)%60 ) << "s.\n";
-    
-    while(false)
+    while(false) // test
     {
         double p= 2.e-4 * pow(.9/2.e-4, rand()/(double)RAND_MAX);
 //         double p= .00788;
@@ -731,7 +713,7 @@ bool runmode_interpolate_tables(runparams& rp)
         std::cin.get();
     }
     
-    if(false)
+    if(false) // test
     {
         
     //     std::ofstream ofile("test_p0.08.dat");
@@ -1189,7 +1171,7 @@ bool runmode_Gaunt_factor(runparams& rp)
             
 //             std::cout << del_ln_x0 << " " << xQS[i_x0+1] << " " << x0 << std::endl;
             
-//             exit(1);z
+//             exit(1);
 //             x0 = 12.;
             
             double om0 = x0 * theta_g;

@@ -1,3 +1,6 @@
+// DCcalc run modes
+// Andrea Ravenni
+
 #ifndef RUNMODE
 #define RUNMODE
 

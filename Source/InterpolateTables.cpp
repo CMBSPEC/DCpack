@@ -1,12 +1,15 @@
+// Interpolation routine for the tabulated Double Compton cross section
+// Andrea Ravenni
+
 #include <iostream>
 #include <cmath>
 #include <fstream>
 #include <vector>
 #include <sstream>
 
-// #include "GenericFunctions.h"
-#include "Tools/TrilinearInterpolation.h"
-#include "Tools/TricubicInterpolation.h"
+#include "GenericFunctions.h"
+#include "TrilinearInterpolation.h"
+#include "TricubicInterpolation.h"
 #include "InterpolateTables.h"
 #include <iomanip>
 
@@ -19,28 +22,6 @@ const double P_MAX = 7.931016603333;
 const double O_MIN = 1.e-4;
 const double O_MAX = 10.;
 const double W_MIN = 1.e-4;
-
-//========================================================================================
-// STRING FORMATTING
-//========================================================================================
-std::string itoa_with_padding(int i, int lenght, char pad)
-{
-    std::stringstream ss;
-    ss << std::setw(lenght) << std::setfill(pad) << i;
-    return ss.str();
-}
-
-//========================================================================================
-// OUTPUT FORMATTING
-//========================================================================================
-void printerror(std::string errmsg, std::ostream &out = std::cerr)
-{
-    std::stringstream text;
-    
-    text << "ERROR: " << errmsg << std::endl << std::endl;
-    
-    out << text.str();
-}
 
 //========================================================================================
 // class interp_tables

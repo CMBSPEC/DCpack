@@ -1,3 +1,6 @@
+// Functions to calculate the exact differential Double Compton cross section
+// Andrea Ravenni
+
 #ifndef DCFUNC
 #define DCFUNC
 

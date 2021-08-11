@@ -1,3 +1,6 @@
+// Function to set up DCcalc
+// Andrea Ravenni
+
 #ifndef SETUPFUNC
 #define SETUPFUNC
 

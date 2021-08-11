@@ -1,3 +1,6 @@
+// Generic routines and algorithms
+// Andrea Ravenni
+
 #ifndef GENERICFUNC
 #define GENERICFUNC
 

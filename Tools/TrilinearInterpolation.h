@@ -1,3 +1,6 @@
+// Trilinear interpolation routine
+// Andrea Ravenni
+
 #ifndef TRILININTERP
 #define TRILININTERP
 //very closely follows the Wikipedia page 

@@ -1,4 +1,7 @@
-//I thank Carlo A. Gottardo for useful discussion and feedback
+// Adaptive sampling for 1d plots
+// Andrea Ravenni
+// I thank Carlo A. Gottardo for useful discussion and feedback
+
 #ifndef ADAPTIVESAMPLING
 #define ADAPTIVESAMPLING
 

@@ -1,3 +1,6 @@
+// Function to set up DCcalc
+// Andrea Ravenni
+
 #include <iostream>
 #include <getopt.h>
 #include <vector>

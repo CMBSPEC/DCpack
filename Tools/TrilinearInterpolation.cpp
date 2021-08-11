@@ -1,3 +1,6 @@
+// Trilinear interpolation routine
+// Andrea Ravenni
+
 #include "TrilinearInterpolation.h"
 #include "GenericFunctions.h"
 

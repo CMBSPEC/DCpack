@@ -1,3 +1,6 @@
+// Tricubic interpolation routine
+// Andrea Ravenni
+
 #ifndef TRICUBINTERP
 #define TRICUBINTERP
 
