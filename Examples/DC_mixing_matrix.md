@@ -1,7 +1,7 @@
 # Double Compton mixing matrix
 
 Compile `Source/DC_mixing_matrix.cpp` with `-IInclude` and C++11 or later.
-The implementation follows Section 9 of the Double Compton Equilibrium
+The full implementation follows Section 9 of the Double Compton Equilibrium
 manuscript. It includes both production and hard redistribution, with the
 mean electron energy exchange from the finite-temperature model. At zero
 temperature it uses the Gould kernel directly. The overall physical
@@ -42,14 +42,121 @@ with one-sided stencils at the ends. This works well on smoothly spaced
 grids. Check convergence at sharp changes in grid spacing where the cubic
 weights can become large.
 
-## Apply to a distortion
+## Temperature perturbations
 
-Write $G_i=y_i e^{-y_i}/(1-e^{-y_i})^2$, $d_i=\Delta n_i/G_i$ and
-$\Theta_e=(T_e-T_\gamma)/T_\gamma$. Use the dimensionless temperature
-**difference** in this interface.
+At frequency $y_i$, write $\Delta n_i=n_i-n_{\rm Pl}(y_i)$ and
+$G_i=G(y_i)=y_i e^{-y_i}/(1-e^{-y_i})^2$. Pass $\Delta n_i/G_i$ as
+`Delta_n_over_G[i]` and $\Theta_e=(T_e-T_\gamma)/T_\gamma$ as `Theta_e`.
+
+For a small temperature shift shared by the photons and electrons,
+$\Delta n_i=G_i\Theta_e$ at every frequency. Both differences in the
+collision term vanish,
+
+$$
+\Theta_e-\frac{\Delta n_i}{G_i}=0,\qquad
+\frac{\Delta n_j}{G_j}-\frac{\Delta n_i}{G_i}=0.
+$$
+
+## Choose the mixing matrix
+
+The default is `dc::Mode::full`. Select a mode before initialisation to
+build only the requested operator. Change modes on the same grid with
+`set_mode`. A change rebuilds the current matrix and clears the old
+cached matrices while retaining the requested temperature knots.
 
 ```cpp
-auto rate = op.apply(d, Theta_e);
+dc::Mdc_representation op(dc::Mode::emissivity_only);
+op.init(yarr, Int_wi, theta_gamma, 3);
+auto local = op.apply(Delta_n_over_G, Theta_e);
+
+op.set_mode(dc::Mode::emissivity_Y);
+auto compensated = op.apply(Delta_n_over_G, Theta_e);
+
+op.set_mode(dc::Mode::gould);
+auto gould = op.apply(Delta_n_over_G, Theta_e);
+
+op.set_mode(dc::Mode::full);
+auto full = op.apply(Delta_n_over_G, Theta_e);
+```
+
+`op.mode()` returns the selection. It persists across `init`, `init_Tz`,
+`update_temperature` and `update_Tz`. The single-temperature routines
+accept the mode after the interpolation order.
+
+```cpp
+dc::MixingMatrix m;
+dc::compute_mixing_matrix(yarr, theta_gamma, Int_wi, m, 3, dc::Mode::gould);
+```
+
+The following formulas work with $x_i=r y_i$, $r=T_\gamma/T_z$, and
+weights $w_i$ for $dx$. For the thermal grid take $r=1$. All four
+settings keep the same physical normalisation. Use the actual
+$\theta_\gamma$ even when suppressing electron energy exchange.
+
+### Emissivity only
+
+`Mode::emissivity_only` uses the linear emission and absorption source
+
+$$
+K_i=r^5 H_{\rm DC}(y_i,\theta_\gamma)\frac{y_i}{1-e^{-y_i}},
+\qquad S_i=K_i\left(\Theta_e-\frac{\Delta n_i}{G_i}\right).
+$$
+
+The matrix is diagonal, $M_{ii}=-K_i$ and $E_i=K_i$. The entire
+response is `soft`, with `hard` and `matter` both zero. This is a
+prescribed source. Any net emitted energy remains uncompensated.
+The source extends to the soft cutoff even if a complete photon pair
+would extend beyond the grid.
+
+### Emissivity with a compensating Y distortion
+
+`Mode::emissivity_Y` uses the same $S_i$ and removes its net energy
+from the photon distribution. Define a shape $P_i$ in the same units
+as the response. The hard contribution reverses sign for net absorption.
+
+$$
+F_i=S_i-P_i\sum_j w_j S_j,\qquad
+\sum_i w_i P_i=1,\qquad \sum_i w_i P_i/x_i=0.
+$$
+
+The shape `m.Y_energy` is proportional to
+$y_i^3 G_i[y_i\coth(y_i/2)-c]$. We choose $c$ to cancel the
+photon-number moment on the supplied grid, then normalise the energy
+moment. In the continuum $c=4$. Use a grid covering both lobes of the
+$Y$ distortion. A severely truncated grid changes the shape.
+
+The extra term is one outer product,
+$M_{ij}=-K_i\delta_{ij}+P_i w_j K_j$ and
+$E_i=K_i-P_i\sum_j w_j K_j$. The resulting matrix generally lacks
+weighted symmetry. The net photon energy change and electron heating
+both vanish. Only the production term changes the photon number.
+
+### Gould pair redistribution
+
+`Mode::gould` sets $a_e=0$ and uses the conditional pair distribution
+$P_s(v,0)$, normalised at zero temperature. The emission amplitude
+$H_{\rm DC}(s,\theta_\gamma)$ still follows the radiation temperature.
+The hard photons supply the emitted energy through the pair kernel.
+The soft source now depends on the spectrum at both hard frequencies.
+The independent temperature columns $E$ and $E^{\rm soft}$ vanish.
+Varying $\Theta_e$ at fixed $\Delta n_i/G_i$ therefore has no effect.
+
+### Full redistribution
+
+`Mode::full` uses the thermal conditional distribution and the fitted
+electron energy fraction. Both photon redistribution and electron
+energy exchange contribute. At $\theta_\gamma=0$ both pair settings
+use the same exact cold Gould product. In the three simplified settings
+`m.rates` reports zero for both electron exchange coefficients. The
+standalone scalar fits always return their original thermal values.
+
+## Apply to a distortion
+
+Pass the array of $\Delta n_i/G_i$ values and the electron temperature
+perturbation $\Theta_e$.
+
+```cpp
+auto rate = op.apply(Delta_n_over_G, Theta_e);
 ```
 
 - `rate.photons[i]` is $y_i^3\partial_\tau n_i/\kappa_{\rm DC}$.
@@ -63,14 +170,20 @@ Use `const auto &m = op.data();` to read the photon matrix `m.M` with
 `m.M[i][i] = -m.B[i]`.
 The diagonal includes redistribution. The temperature column is `m.E`.
 The soft part is available separately as `m.M_soft` and `m.E_soft`.
-The application evaluates the equivalent difference form
+The full operator evaluates the equivalent difference form
 
 $$
-F_i=\sum_{j\ne i} M_{ij}(d_j-d_i)+E_i(\Theta_e-d_i),
-\qquad Q_e=\sum_i w_i E_i(d_i-\Theta_e).
+\begin{aligned}
+F_i &=
+\sum_{j\ne i} M_{ij}
+\left(\frac{\Delta n_j}{G_j}-\frac{\Delta n_i}{G_i}\right)
++E_i\left(\Theta_e-\frac{\Delta n_i}{G_i}\right),\\
+Q_e &= \sum_i w_i E_i
+\left(\frac{\Delta n_i}{G_i}-\Theta_e\right).
+\end{aligned}
 $$
 
-This gives exact zero for $d_i=\Theta_e$ at all frequencies. For an
+Both rates vanish when $\Delta n_i/G_i=\Theta_e$ for every $i$. For an
 implicit solver with state $(\Delta n_i,\Delta T_e)$, use the entire
 $(N+1)\times(N+1)$ block of Eq. (9.7) instead.
 
@@ -79,9 +192,9 @@ auto block = op.coupled_matrix(kappa_DC, T_gamma, U_gamma_over_CV);
 ```
 
 This block already includes $\kappa_{\rm DC}$ and the temperature units.
-For a Gould calculation the shape uses `theta_gamma=0` in the setup
-and the actual radiation temperature in the prefactor and block. Include
-the DC terms only once when combining with the other processes.
+Its last row vanishes outside full mode. The temperature source column
+can still be nonzero in the two emissivity modes. Include the DC terms
+only once when combining with other processes.
 
 ## Use a fixed reference grid
 
@@ -135,7 +248,7 @@ $\theta_\gamma$ retain their thermal definitions.
 
 The class includes $r^5$ once in `M`, `M_soft`, `B`, `E` and `E_soft`.
 The weights in the energy integral obey $dx=r\,dy$. Thus for the same
-physical frequencies and the same input $d$ we have
+physical frequencies and the same $\Delta n_i/G_i$ we have
 
 $$
 F_{z,i}=\frac{x_i^3}{\kappa_z}\partial_\tau n_i=r^5 F_{\gamma,i},
@@ -155,17 +268,19 @@ The collision term acts on the residual relative to $T_\gamma$. When the
 stored distortion is $\Delta n_z=n-n_{\rm Pl}(x)$, first form
 
 $$
-d_i=\frac{\Delta n_{z,i}-[n_{\rm Pl}(y_i)-n_{\rm Pl}(x_i)]}{G(y_i)}.
+\frac{\Delta n_i}{G_i}
+=\frac{\Delta n_{z,i}-[n_{\rm Pl}(y_i)-n_{\rm Pl}(x_i)]}{G_i}.
 $$
 
 ```cpp
-auto d = m.d_from_Delta_n_z(Delta_n_z);
-auto rate = op.apply(d, Theta_e);
+auto Delta_n_over_G = m.Delta_n_over_G_from_Tz(Delta_n_z);
+auto rate = op.apply(Delta_n_over_G, Theta_e);
 auto block = op.coupled_matrix(kappa_DC_z, T_z, U_z_over_CV);
 ```
 
-If the supplied distortion already uses $n_{\rm Pl}(y)$, simply divide
-it by $G(y)$. A pure blackbody at $T_\gamma$ has $d=0$ for every $T_z$.
+If the supplied distortion already uses $n_{\rm Pl}(y_i)$, divide
+$\Delta n_i$ by $G_i$ directly. A pure blackbody at $T_\gamma$ has
+$\Delta n_i=0$ for every choice of $T_z$.
 The block acts on $(n-n_{\rm Pl}(y), T_e-T_\gamma)$ at a fixed background.
 A solver using $\Delta n_z$ must subtract the same blackbody shift from
 its state when evaluating the source. Changes of the reference spectrum
@@ -200,27 +315,27 @@ dc::Matrix saved;
 op.Get_Mdc(theta_new, saved);
 ```
 
-Temperature interpolation is optional. The default is direct quadrature
-at each new temperature. For repeated steps in a narrow range, specify
-two or more strictly increasing temperatures in $[0,0.03]$.
+Temperature interpolation is optional for the two pair modes. The
+class evaluates both emissivity modes directly at each new temperature.
+For repeated steps in a narrow range, specify two or more strictly increasing temperatures in $[0,0.03]$.
 
 ```cpp
 op.set_temperature_grid({0.019, 0.021, 0.023});
 op.update_temperature(0.020);
-auto interpolated = op.apply(d, Theta_e);
+auto interpolated = op.apply(Delta_n_over_G, Theta_e);
 
 op.set_temperature_grid({});   // restore direct quadrature at the current temperature
-auto direct = op.apply(d, Theta_e);
+auto direct = op.apply(Delta_n_over_G, Theta_e);
 ```
 
-Changing this grid also updates the current result. The two bracketing
+For the pair modes, changing this grid also updates the current result. The two bracketing
 matrices are built as needed and reused on later steps. At a knot or
 outside the supplied range the result comes from direct quadrature.
-The local fits in `m.rates` always use the requested temperature, including
-the finite limit of $a_e/\theta_\gamma$ at zero. At zero the operator uses
-the Gould kernel directly.
+The local emissivity fit in `m.rates` uses the requested temperature.
+In full mode `ae_over_theta` includes its finite limit at zero.
+Both pair modes use the exact Gould kernel at zero.
 
-The matrix entries can have either sign. Interpolation is linear in
+The pair matrix entries can have either sign. Interpolation is linear in
 $\theta_\gamma$ for one triangle of the full matrix, the production
 matrix and both temperature columns. The opposite triangle follows from
 reciprocity. Reconstructing the diagonal then preserves equilibrium.
@@ -231,13 +346,17 @@ and spectra of interest.
 
 Each stored temperature uses two dense $N\times N$ arrays, about 16 MB
 for 1,000 frequencies. The class retains the current state and at most
-two additional temperatures for interpolation. Setup and application
-both scale quadratically at fixed frequency range.
+two additional temperatures for pair interpolation. Both pair modes
+take quadratic time for direct setup and application at fixed frequency
+range. Both emissivity modes retain dense matrices for access by the
+solver and apply the source in linear time. On a fixed grid the
+diagonal-only update takes linear time. Updating the dense outer
+product in the Y mode takes quadratic time.
 
 The standalone `compute_mixing_matrix` and `interpolate` functions remain
 available for callers that manage their own `MixingMatrix` data.
 
-## Integration and conservation
+## Pair integration and conservation
 
 For each soft frequency $s=y_k$ the two hard frequencies are $v$ and
 $u=v+s$. The quadrature splits at grid crossings of both $v$ and $u$.
@@ -273,6 +392,11 @@ operator. To build just the operator example, run
 c++ -std=c++11 -O3 -IInclude Source/DC_mixing_matrix.cpp Examples/check_DC_operator.cpp -o /tmp/dc_matrix
 /tmp/dc_matrix
 ```
+
+The operator example compares the four energy budgets for a common test
+spectrum $\Delta n_i/G_i=y_i\coth(y_i/2)-4$, $\Theta_e=0.07$ and
+$\theta_\gamma=0.02$. It also checks mode switches, the coupled electron
+row, both reference grids, and photon number in the hard component.
 
 Defining `DC_WITH_CSPACK` with the host's CSpack include and link flags
 switches the nonuniform-grid example to `Integral_weights_logx`. The

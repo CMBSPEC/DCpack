@@ -238,7 +238,7 @@ struct Event
 };
 
 //--------------------------------------------------------------------------------------------------
-// Piecewise Lagrange basis on each grid interval. Interpolate q*d(q) in physical
+// Piecewise Lagrange basis on each grid interval. Interpolate q*Delta n(q)/G(q) in physical
 // frequency, and deposit with the same basis. This preserves constants and linear q.
 //--------------------------------------------------------------------------------------------------
 struct Interval
@@ -310,8 +310,11 @@ void integrate_pairs(MixingMatrix &out, const vector<Interval> &basis, size_t k)
 {
     const auto &y=out.y;
     const auto &rate=out.rates[k];
-    const double s=y[k], theta=out.theta_gamma, a=rate.a_e;
-    const double factor=theta==0.0 ? exp(-2.0*s) : rate.H_DC/normalisation(s,theta);
+    const double s=y[k], a=rate.a_e;
+    // In Gould mode only the conditional pair distribution is cold. The fitted H_DC
+    // uses the actual radiation temperature. At zero use the exact Gould product.
+    const double theta=out.mode==Mode::gould ? 0.0 : out.theta_gamma;
+    const double factor=out.theta_gamma==0.0 ? exp(-2.0*s) : rate.H_DC/normalisation(s,theta);
     const double scale=out.w[k]*factor*s/(-expm1(-s)); // w_k H_DC (G_s/n_s) divided by the norm
     const double end=y.back()-s;
     size_t j=k, h=upper_bound(y.begin(),y.end(),2.0*s)-y.begin()-1;
@@ -368,6 +371,94 @@ struct Sum
     }
 };
 
+//==================================================================================================
+// Emission and absorption with a prescribed electron temperature
+//==================================================================================================
+bool pair_redistribution(Mode mode)
+{
+    switch(mode)
+    {
+        case Mode::emissivity_only:
+        case Mode::emissivity_Y: return false;
+        case Mode::gould:
+        case Mode::full:         return true;
+    }
+    throw invalid_argument("Unknown DC mixing matrix mode");
+}
+
+void setup_rates(MixingMatrix &out)
+{
+    setup_coefficients(out.y,out.theta_gamma,out.rates);
+    if(out.mode!=Mode::full)
+        for(auto &rate : out.rates) rate.a_e=rate.ae_over_theta=0.0;
+}
+
+//--------------------------------------------------------------------------------------------------
+// Y = G [y coth(y/2) - 4]. Replace 4 by its discrete number-weighted mean and normalise
+// the resulting y^3 Y shape to unit energy with the solver's dx weights.
+//--------------------------------------------------------------------------------------------------
+vector<double> normalised_Y(const vector<double> &y, const vector<double> &w)
+{
+    const size_t n=y.size();
+    vector<double> y2G(n), shape(n);
+    Sum number, moment;
+    for(size_t i=0; i<n; ++i)
+    {
+        const double q=y[i], t=q/(-expm1(-q));
+        y2G[i]=q*exp(-q)*t*t;
+
+        // Subtract 2 before centring to retain precision in the Rayleigh-Jeans limit.
+        const double q2=q*q;
+        shape[i]=q<0.01 ? q2*(1.0/6.0-q2/360.0+q2*q2/15120.0) : q/tanh(0.5*q)-2.0;
+        number.add(w[i]*y2G[i]);
+        moment.add(w[i]*y2G[i]*shape[i]);
+    }
+    if(!(number.value>0.0 && isfinite(number.value)))
+        throw domain_error("DC frequency grid does not resolve the Y distortion");
+
+    const double mean=moment.value/number.value;
+    Sum energy;
+    for(size_t i=0; i<n; ++i)
+    {
+        shape[i]=y[i]*y2G[i]*(shape[i]-mean);
+        energy.add(w[i]*shape[i]);
+    }
+    if(!(energy.value>0.0 && isfinite(energy.value)))
+        throw domain_error("DC frequency grid does not resolve the Y energy moment");
+    for(double &value : shape) value/=energy.value;
+    return shape;
+}
+
+//--------------------------------------------------------------------------------------------------
+// E_soft is the local emission coefficient. In the Y approximation the hard photons supply
+// the energy of this source through one outer product. The resulting matrix need not be symmetric.
+//--------------------------------------------------------------------------------------------------
+void setup_emissivity_matrix(MixingMatrix &out)
+{
+    const size_t n=out.y.size();
+    Sum energy;
+    for(size_t i=0; i<n; ++i)
+    {
+        out.B[i]=out.E[i]=out.E_soft[i];
+        out.M[i][i]=out.M_soft[i][i]=-out.E_soft[i];
+        energy.add(out.w[i]*out.E_soft[i]);
+    }
+    if(out.mode==Mode::emissivity_only) return;
+
+    if(out.Y_energy.empty()) out.Y_energy=normalised_Y(out.y,out.w);
+    for(size_t i=0; i<n; ++i)
+    {
+        const double Y=out.Y_energy[i];
+        out.E[i]-=Y*energy.value;
+        for(size_t j=0; j<n; ++j) out.M[i][j]=Y*out.w[j]*out.E_soft[j];
+        out.M[i][i]-=out.E_soft[i];
+        out.B[i]=-out.M[i][i];
+    }
+}
+
+//==================================================================================================
+// Pair redistribution on a nonuniform grid
+//==================================================================================================
 void finish_rows(MixingMatrix &out)
 {
     const size_t n=out.y.size();
@@ -423,11 +514,13 @@ struct FrequencyGrid
     vector<double> x, y, w;
     int order;
     double Tg_Tz, scale;
+    Mode mode;
     vector<Interval> basis;
 
     FrequencyGrid(const vector<double> &xarr, const vector<double> &Int_wi, int degree,
-                  double ratio=1.0)
-        : x(xarr), y(xarr), w(Int_wi), order(degree), Tg_Tz(ratio), scale(emissivity_scale(ratio))
+                  double ratio, Mode selection)
+        : x(xarr), y(xarr), w(Int_wi), order(degree), Tg_Tz(ratio),
+          scale(emissivity_scale(ratio)), mode(selection)
     {
         for(double &yi : y) yi/=Tg_Tz;
         check_grid(y,order);
@@ -435,12 +528,26 @@ struct FrequencyGrid
         for(double wi : w)
             if(!(isfinite(wi) && wi>0.0)) throw invalid_argument("DC requires positive finite integration weights");
 
+        if(!pair_redistribution(mode)) return;
         basis.reserve(y.size()-1);
         for(size_t j=0; j+1<y.size(); ++j) basis.emplace_back(y,j,order);
     }
 
+    void update_emissivity(MixingMatrix &out, double theta_gamma) const;
     MixingMatrix compute(double theta_gamma) const;
 };
+
+// Local emission does not require both hard photon frequencies to lie on the grid.
+// Reuse the allocated matrices and the Y shape when only the temperature changes.
+void FrequencyGrid :: update_emissivity(MixingMatrix &out, double theta_gamma) const
+{
+    check_temperature(theta_gamma);
+    out.theta_gamma=theta_gamma;
+    setup_rates(out);
+    for(size_t i=0; i<y.size(); ++i)
+        out.E_soft[i]=scale*out.rates[i].H_DC*y[i]/(-expm1(-y[i]));
+    setup_emissivity_matrix(out);
+}
 
 //--------------------------------------------------------------------------------------------------
 // Assemble w_i M_ij in the upper triangle. The cutoff applies to the soft photon only.
@@ -449,8 +556,8 @@ MixingMatrix FrequencyGrid :: compute(double theta_gamma) const
 {
     const size_t n=y.size();
     MixingMatrix out;
-    setup_coefficients(y,theta_gamma,out.rates);
-    out.theta_gamma=theta_gamma;
+    check_temperature(theta_gamma);
+    out.mode=mode;
     out.Tg_Tz=Tg_Tz;
     out.x=x;
     out.order=order;
@@ -462,6 +569,14 @@ MixingMatrix FrequencyGrid :: compute(double theta_gamma) const
     out.E.assign(n,0.0);
     out.E_soft.assign(n,0.0);
 
+    if(!pair_redistribution(mode))
+    {
+        update_emissivity(out,theta_gamma);
+        return out;
+    }
+
+    out.theta_gamma=theta_gamma;
+    setup_rates(out);
     for(size_t k=0; k<n && y[k]<=y_cutoff && 2.0*y[k]<y.back(); ++k)
         integrate_pairs(out,basis,k);
 
@@ -486,19 +601,20 @@ MixingMatrix FrequencyGrid :: compute(double theta_gamma) const
 // Single-temperature setup and interpolation
 //==================================================================================================
 void compute_mixing_matrix(const vector<double> &yarr, double theta_gamma,
-                           const vector<double> &Int_wi, MixingMatrix &result, int order)
+                           const vector<double> &Int_wi, MixingMatrix &result, int order, Mode mode)
 {
-    result=FrequencyGrid(yarr,Int_wi,order).compute(theta_gamma);
+    result=FrequencyGrid(yarr,Int_wi,order,1.0,mode).compute(theta_gamma);
 }
 
 void compute_mixing_matrix(const vector<double> &yarr, double theta_gamma,
-                           MixingMatrix &result, int order)
+                           MixingMatrix &result, int order, Mode mode)
 {
-    compute_mixing_matrix(yarr,theta_gamma,log_weights(yarr,order),result,order);
+    compute_mixing_matrix(yarr,theta_gamma,log_weights(yarr,order),result,order,mode);
 }
 
 MixingMatrix interpolate(const MixingMatrix &lower, const MixingMatrix &upper, double theta_gamma)
 {
+    if(lower.mode!=upper.mode) throw invalid_argument("Cannot interpolate different DC modes");
     if(lower.y.empty() || lower.Tg_Tz!=upper.Tg_Tz || lower.x!=upper.x || lower.y!=upper.y ||
        lower.w!=upper.w || lower.order!=upper.order)
         throw invalid_argument("DC interpolation requires the same grids, ratio, weights and order");
@@ -513,7 +629,14 @@ MixingMatrix interpolate(const MixingMatrix &lower, const MixingMatrix &upper, d
     out.theta_gamma=theta_gamma;
 
     // The three local fits are inexpensive. Evaluate them at the requested temperature.
-    setup_coefficients(out.y,theta_gamma,out.rates);
+    setup_rates(out);
+    if(!pair_redistribution(out.mode))
+    {
+        for(size_t i=0; i<out.y.size(); ++i)
+            out.E_soft[i]=blend(lower.E_soft[i],upper.E_soft[i]);
+        setup_emissivity_matrix(out);
+        return out;
+    }
 
     // Interpolate the independent triangle and reconstruct the diagonal after the E update.
     for(size_t i=0; i<out.y.size(); ++i)
@@ -537,6 +660,23 @@ MixingMatrix interpolate(const MixingMatrix &lower, const MixingMatrix &upper, d
 //==================================================================================================
 // Double Compton mixing matrix at a variable radiation temperature
 //==================================================================================================
+Mdc_representation :: Mdc_representation(Mode mode)
+{
+    set_mode(mode);
+}
+
+void Mdc_representation :: set_mode(Mode selection)
+{
+    if(selection==current.mode) return;
+    if(!grid)
+    {
+        pair_redistribution(selection);  // Check the mode even before a grid is supplied.
+        current.mode=selection;
+        return;
+    }
+    rebuild(current.theta_gamma,current.Tg_Tz,selection);
+}
+
 Mdc_representation :: Mdc_representation(const vector<double> &yarr, double theta_gamma, int order)
 {
     init(yarr,theta_gamma,order);
@@ -571,7 +711,7 @@ void Mdc_representation :: init_Tz(const vector<double> &xarr, const vector<doub
                                   double theta_z, double Tg_Tz, int order)
 {
     Mdc_representation next;
-    next.grid=make_shared<FrequencyGrid>(xarr,Int_wi,order,Tg_Tz);
+    next.grid=make_shared<FrequencyGrid>(xarr,Int_wi,order,Tg_Tz,current.mode);
     next.current=next.grid->compute(theta_z*Tg_Tz);
     swap(*this,next);
 }
@@ -585,9 +725,14 @@ void Mdc_representation :: update_Tz(double theta_z, double Tg_Tz)
         return;
     }
 
-    // Preserve the requested theta_gamma knots, but rebuild their matrices on the new y grid.
+    rebuild(theta_gamma,Tg_Tz,current.mode);
+}
+
+// Preserve the requested knots. Cached matrices belong to a single mode and thermal grid.
+void Mdc_representation :: rebuild(double theta_gamma, double Tg_Tz, Mode selection)
+{
     Mdc_representation next;
-    next.grid=make_shared<FrequencyGrid>(grid->x,grid->w,grid->order,Tg_Tz);
+    next.grid=make_shared<FrequencyGrid>(grid->x,grid->w,grid->order,Tg_Tz,selection);
     next.theta_grid=theta_grid;
     next.current=next.at_temperature(theta_gamma);
     swap(*this,next);
@@ -605,7 +750,8 @@ const MixingMatrix &Mdc_representation :: data() const
 MixingMatrix Mdc_representation :: at_temperature(double theta_gamma)
 {
     check_temperature(theta_gamma);
-    if(theta_grid.empty() || theta_gamma<theta_grid.front() || theta_gamma>theta_grid.back())
+    if(!pair_redistribution(grid->mode) || theta_grid.empty() ||
+       theta_gamma<theta_grid.front() || theta_gamma>theta_grid.back())
         return grid->compute(theta_gamma);
 
     const auto right=lower_bound(theta_grid.begin(),theta_grid.end(),theta_gamma);
@@ -637,6 +783,13 @@ void Mdc_representation :: set_temperature_grid(const vector<double> &temperatur
             throw invalid_argument("DC temperatures must be strictly increasing");
     }
 
+    // Local emissivity is inexpensive. Retain the knots for a later switch to a pair mode.
+    if(!pair_redistribution(current.mode))
+    {
+        theta_grid=temperatures;
+        return;
+    }
+
     // A direct result at a knot or outside the new grid can be retained as it stands.
     if(!temperatures.empty() && theta_grid.empty() &&
        (theta_gamma<=temperatures.front() || theta_gamma>=temperatures.back()
@@ -657,7 +810,8 @@ void Mdc_representation :: set_temperature_grid(const vector<double> &temperatur
 void Mdc_representation :: update_temperature(double theta_gamma)
 {
     if(theta_gamma==data().theta_gamma) return;
-    current=at_temperature(theta_gamma);
+    if(pair_redistribution(current.mode)) current=at_temperature(theta_gamma);
+    else grid->update_emissivity(current,theta_gamma);
 }
 
 const Matrix &Mdc_representation :: Get_Mdc(double theta_gamma)
@@ -671,9 +825,9 @@ void Mdc_representation :: Get_Mdc(double theta_gamma, Matrix &Mdc)
     Mdc=Get_Mdc(theta_gamma);
 }
 
-Response Mdc_representation :: apply(const vector<double> &d, double Theta_e) const
+Response Mdc_representation :: apply(const vector<double> &Delta_n_over_G, double Theta_e) const
 {
-    return data().apply(d,Theta_e);
+    return data().apply(Delta_n_over_G,Theta_e);
 }
 
 Matrix Mdc_representation :: coupled_matrix(double kappa_DC_z, double T_z, double U_z_over_CV) const
@@ -697,44 +851,63 @@ double G(double y)
 
 } // anonymous namespace
 
-vector<double> MixingMatrix :: d_from_Delta_n_z(const vector<double> &Delta_n_z) const
+vector<double> MixingMatrix :: Delta_n_over_G_from_Tz(const vector<double> &Delta_n_z) const
 {
     if(y.empty() || Delta_n_z.size()!=y.size())
         throw invalid_argument("DC matrix and spectrum sizes disagree");
 
-    vector<double> d(y.size());
+    vector<double> Delta_n_over_G(y.size());
     for(size_t i=0; i<y.size(); ++i)
     {
         // n_Pl(y) - n_Pl(x). Use expm1 for a small temperature shift and keep exponents negative.
         const double shift=y[i]*(Tg_Tz-1.0);
         const double diff=shift>=0.0 ? -exp(-y[i])*expm1(-shift) : exp(-x[i])*expm1(shift);
-        const double dn=diff/(expm1(-x[i])*expm1(-y[i]));
-        d[i]=(Delta_n_z[i]-dn)/G(y[i]);
+        const double blackbody_shift=diff/(expm1(-x[i])*expm1(-y[i]));
+        Delta_n_over_G[i]=(Delta_n_z[i]-blackbody_shift)/G(y[i]);
     }
-    return d;
+    return Delta_n_over_G;
 }
 
-Response MixingMatrix :: apply(const vector<double> &d, double Theta_e) const
+Response MixingMatrix :: apply(const vector<double> &Delta_n_over_G, double Theta_e) const
 {
     const size_t n=y.size();
-    if(!n || d.size()!=n) throw invalid_argument("DC matrix and spectrum sizes disagree");
+    if(!n || Delta_n_over_G.size()!=n) throw invalid_argument("DC matrix and spectrum sizes disagree");
     Response result;
     result.photons.resize(n);
     result.soft.resize(n);
     result.hard.resize(n);
+    // Apply the two simple sources in linear time. They have a prescribed temperature
+    // difference but no feedback into the electron equation.
+    if(!pair_redistribution(mode))
+    {
+        Sum energy;
+        for(size_t i=0; i<n; ++i)
+        {
+            result.soft[i]=E_soft[i]*(Theta_e-Delta_n_over_G[i]);
+            energy.add(w[i]*result.soft[i]);
+        }
+        for(size_t i=0; i<n; ++i)
+        {
+            if(mode==Mode::emissivity_Y) result.hard[i]=-Y_energy[i]*energy.value;
+            result.photons[i]=result.soft[i]+result.hard[i];
+        }
+        result.matter=0.0;
+        return result;
+    }
+
     Sum heat;
     for(size_t i=0; i<n; ++i)
     {
         Sum full, production;
         for(size_t j=0; j<n; ++j)
         {
-            const double diff=d[j]-d[i];
+            const double diff=Delta_n_over_G[j]-Delta_n_over_G[i];
             full.add(M[i][j]*diff);
             production.add(M_soft[i][j]*diff);
         }
-        full.add(E[i]*(Theta_e-d[i]));
-        production.add(E_soft[i]*(Theta_e-d[i]));
-        heat.add(w[i]*E[i]*(d[i]-Theta_e));
+        full.add(E[i]*(Theta_e-Delta_n_over_G[i]));
+        production.add(E_soft[i]*(Theta_e-Delta_n_over_G[i]));
+        heat.add(w[i]*E[i]*(Delta_n_over_G[i]-Theta_e));
         result.photons[i]=full.value;
         result.soft[i]=production.value;
         result.hard[i]=full.value-production.value;
@@ -753,16 +926,25 @@ Matrix MixingMatrix :: coupled_matrix(double kappa_DC_z, double T_z, double U_z_
     Matrix block(n+1,vector<double>(n+1));
     vector<double> Gy(n);
     for(size_t j=0; j<n; ++j) Gy[j]=G(y[j]);
-    Sum heat;
     for(size_t i=0; i<n; ++i)
     {
         const double prefactor=kappa_DC_z/(x[i]*x[i]*x[i]);
         for(size_t j=0; j<n; ++j) block[i][j]=prefactor*M[i][j]/Gy[j];
         block[i][n]=prefactor*E[i]/T_gamma;
-        block[n][i]=kappa_DC_z*U_z_over_CV*w[i]*E[i]/Gy[i];
-        heat.add(w[i]*E[i]);
     }
-    block[n][n]=-kappa_DC_z*U_z_over_CV*heat.value/T_gamma;
+
+    // Only the full model exchanges energy with the electrons. A prescribed Theta_e
+    // in the photon source does not imply a matching term in the electron equation.
+    if(mode==Mode::full)
+    {
+        Sum heat;
+        for(size_t i=0; i<n; ++i)
+        {
+            block[n][i]=kappa_DC_z*U_z_over_CV*w[i]*E[i]/Gy[i];
+            heat.add(w[i]*E[i]);
+        }
+        block[n][n]=-kappa_DC_z*U_z_over_CV*heat.value/T_gamma;
+    }
     return block;
 }
 

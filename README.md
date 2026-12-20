@@ -18,16 +18,45 @@ dc.init(yarr, Int_wi, theta_gamma, 3);    // cubic Lagrange interpolation in y
 
 dc.update_temperature(theta_new);
 const auto &m = dc.data();                // M, M_soft, B, E, E_soft and rates
-auto rate = dc.apply(d, Theta_e);         // photons, soft, hard and matter
+auto rate = dc.apply(Delta_n_over_G, Theta_e);  // photons, soft, hard and matter
 ```
 
 - For linear interpolation and default trapezoidal weights in $\ln y$, use `Mdc_representation dc(yarr, theta_gamma);`.
 - The class retains the grid, weights and interpolation stencils. Each new temperature updates the matrices, loss coefficients $B_i=-M_{ii}$, temperature columns and `m.rates[i]` with $H_{\rm DC}$, $a_e$ and $a_e/\theta_\gamma$. Repeated temperatures reuse the current result. The CSpack-style call `const auto &M = dc.Get_Mdc(theta_new);` updates the same state.
-- Use $d_i=\Delta n_i/G_i$ with $G_i=y_i e^{-y_i}/(1-e^{-y_i})^2$ and $\Theta_e=(T_e-T_\gamma)/T_\gamma$. The photon response is $y_i^3\partial_\tau n_i/\kappa_{\rm DC}$. The hard component conserves photon number. The soft component accounts for net photon production. The matter term balances the total photon energy change.
+- Supply `Delta_n_over_G[i]` as $\Delta n_i/G_i$, where $G_i=y_i e^{-y_i}/(1-e^{-y_i})^2$. For a common temperature shift, $\Delta n_i=G_i\Theta_e$ with $\Theta_e=(T_e-T_\gamma)/T_\gamma$, so $\Theta_e-\Delta n_i/G_i=0$ at every frequency.
+- The photon response is $y_i^3\partial_\tau n_i/\kappa_{\rm DC}$. The hard component conserves photon number. The soft component accounts for net photon production. In the default full mode the matter term balances the total photon energy change.
 - For an implicit solver evolving $(\Delta n_i,\Delta T_e)$, call `dc.coupled_matrix(kappa_DC, T_gamma, U_gamma_over_CV)` with the current physical factors.
-- Direct integration is the default. For many nearby temperatures, `dc.set_temperature_grid({0.019, 0.021, 0.023});` enables linear interpolation of the matrices between cached temperatures. Check convergence with temperature spacing. Use `dc.set_temperature_grid({});` to return to direct integration.
+- Direct integration is the default. For many nearby temperatures, `dc.set_temperature_grid({0.019, 0.021, 0.023});` enables linear interpolation between cached temperatures for both pair modes. Check convergence with temperature spacing. Use `dc.set_temperature_grid({});` to return to direct integration.
 
 The [mixing matrix guide](Examples/DC_mixing_matrix.md) covers normalisation, the Gould limit, the soft cutoff at $y=150$ and conservation checks. See [the working example](Examples/check_DC_operator.cpp) for CSpack weights and temperature updates.
+
+### Choose the mixing matrix
+
+| Setting | Photon source | Electron heating |
+| --- | --- | --- |
+| `Mode::emissivity_only` | Diagonal emission and absorption driven by $\Theta_e-\Delta n_i/G_i$. The emitted energy is supplied externally. | Zero |
+| `Mode::emissivity_Y` | Same diagonal source. A $Y$ distortion of opposite energy conserves photon number in the redistribution. | Zero |
+| `Mode::gould` | Cold Gould pair redistribution with the thermal $H_{\rm DC}$ and $a_e=0$. All emitted energy comes from the photons. | Zero |
+| `Mode::full` (default) | Thermal pair redistribution with the fitted $a_e$. | Balances the net photon energy change |
+
+```cpp
+Mdc_representation dc(Mode::emissivity_only);
+dc.init(yarr, Int_wi, theta_gamma, 3);
+auto local = dc.apply(Delta_n_over_G, Theta_e);
+
+dc.set_mode(Mode::emissivity_Y);
+auto compensated = dc.apply(Delta_n_over_G, Theta_e);
+
+dc.set_mode(Mode::gould);
+auto gould = dc.apply(Delta_n_over_G, Theta_e);
+
+dc.set_mode(Mode::full);
+auto full = dc.apply(Delta_n_over_G, Theta_e);
+```
+
+Use the actual radiation temperature for all four settings. The two emissivity settings retain the $\Theta_e$ source even though the electron equation receives no feedback. In Gould mode the independent $\Theta_e$ source vanishes. The [mode definitions](Examples/DC_mixing_matrix.md#choose-the-mixing-matrix) give the equations and conservation properties.
+
+`set_mode` updates the matrices on the current grid. The selection persists across `init`, `init_Tz` and temperature updates. Use `dc.data().M` and `dc.data().E` for the photon matrix and temperature column. The coupled block has a zero electron row in all three simplified settings.
 
 ### Using a reference temperature
 
@@ -39,12 +68,13 @@ dc.init_Tz(xarr, Int_wi, theta_z, Tg_Tz, 3);  // weights for dx
 dc.update_Tz(theta_z_new, Tg_Tz_new);
 
 const auto &m = dc.data();
-auto d = m.d_from_Delta_n_z(Delta_n_z);      // if Delta_n_z = n - n_Pl(x)
-auto rate = dc.apply(d, Theta_e);
+// Convert a distortion supplied as Delta_n_z = n - n_Pl(x).
+auto Delta_n_over_G = m.Delta_n_over_G_from_Tz(Delta_n_z);
+auto rate = dc.apply(Delta_n_over_G, Theta_e);
 auto block = dc.coupled_matrix(kappa_DC_z, T_z, U_z_over_CV);
 ```
 
-The electron perturbation is always $\Theta_e=(T_e-T_\gamma)/T_\gamma$. A spectrum already centred on $T_\gamma$ uses $d_i=\Delta n_i/G(y_i)$ directly. The returned photon response is $x_i^3\partial_\tau n_i/\kappa_{\rm DC}(T_z)$. The matrix includes the fifth power. Use `m.H_DC_Tz(i)` or `H_DC_Tz(x, theta_z, Tg_Tz)` for the corresponding emissivity alone.
+The electron perturbation is always $\Theta_e=(T_e-T_\gamma)/T_\gamma$. A spectrum already centred on $T_\gamma$ uses $\Delta n_i/G_i$ directly. The returned photon response is $x_i^3\partial_\tau n_i/\kappa_{\rm DC}(T_z)$. The matrix includes the fifth power. Use `m.H_DC_Tz(i)` or `H_DC_Tz(x, theta_z, Tg_Tz)` for the corresponding emissivity alone.
 
 ## Run one point
 

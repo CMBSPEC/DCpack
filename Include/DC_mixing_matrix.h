@@ -27,12 +27,21 @@ struct Coefficients
     double ae_over_theta;    // Finite limit at theta_gamma = 0
 };
 
+// All four modes retain the thermal H_DC fit and the reference temperature scaling.
+enum class Mode
+{
+    emissivity_only,        // Diagonal production and absorption, with a prescribed Theta_e
+    emissivity_Y,           // Same source with a compensating Y distortion
+    gould,                  // Cold pair redistribution, a_e = 0
+    full                    // Thermal pair redistribution and electron energy exchange
+};
+
 using Matrix = vector<vector<double> >;
 
 struct Response
 {
     vector<double> photons, soft, hard;   // x^3 dn/dtau divided by kappa_DC_z
-    double matter;                        // (C_V/U_z) dT_e/dtau divided by kappa_DC_z
+    double matter;                        // (C_V/U_z) dT_e/dtau per kappa_DC_z, zero outside full mode
 };
 
 //==================================================================================================
@@ -41,22 +50,25 @@ struct Response
 //==================================================================================================
 struct MixingMatrix
 {
+    Mode mode = Mode::full;
     double theta_gamma = 0.0;             // k_B T_gamma/(m_e c^2)
     double Tg_Tz = 1.0;                   // T_gamma/T_z = 1 + Theta_gamma
     int order = 1;                        // Lagrange interpolation order in y
     vector<double> x, y, w;               // Reference grid, thermal grid and weights for dx
-    vector<Coefficients> rates;           // Thermal fits at y and theta_gamma, without the fifth power
+    vector<Coefficients> rates;           // Thermal H_DC and active a_e terms (zero outside full mode)
     Matrix M, M_soft;                     // Full photon operator and production alone
     vector<double> B, E, E_soft;          // B_i = -M_ii and the two temperature columns
+    vector<double> Y_energy;              // Y shape per unit energy, only for emissivity_Y
 
-    // Emissivity in units of kappa_DC_z. Convert Delta n_z = n - n_Pl(x) to
-    // d = [n - n_Pl(y)]/G(y) when the spectrum is stored relative to T_z.
+    // Emissivity in units of kappa_DC_z.
     double H_DC_Tz(size_t i) const;
-    vector<double> d_from_Delta_n_z(const vector<double> &Delta_n_z) const;
 
-    // d_i = Delta n_i/G(y_i), Theta_e = (T_e-T_gamma)/T_gamma. Returns M d + E Theta_e
-    // in difference form, with exact zero for a common temperature shift.
-    Response apply(const vector<double> &d, double Theta_e) const;
+    // For spectra stored relative to T_z, subtract the blackbody shift and divide by G_i.
+    vector<double> Delta_n_over_G_from_Tz(const vector<double> &Delta_n_z) const;
+
+    // Delta_n_over_G[i] = Delta n_i/G_i, with G_i = G(y_i) and Theta_e = (T_e-T_gamma)/T_gamma.
+    // A common temperature shift gives Delta n_i/G_i = Theta_e at every frequency.
+    Response apply(const vector<double> &Delta_n_over_G, double Theta_e) const;
 
     // Eq. (9.7) for (Delta n_i, Delta T_e), using the prefactor and energy scale at T_z.
     Matrix coupled_matrix(double kappa_DC_z, double T_z, double U_z_over_CV) const;
@@ -78,12 +90,19 @@ private:
     MixingMatrix lower, upper;            // Only the two bracketing temperatures are kept
 
     MixingMatrix at_temperature(double theta_gamma);
+    void rebuild(double theta_gamma, double Tg_Tz, Mode mode);
 
 public:
     Mdc_representation() = default;
+    explicit Mdc_representation(Mode mode);
     Mdc_representation(const vector<double> &yarr, double theta_gamma, int order=1);
     Mdc_representation(const vector<double> &yarr, const vector<double> &Int_wi,
                        double theta_gamma, int order=1);
+
+    // Select before init or switch the current matrix in place. The selection persists
+    // through init, temperature changes and reference grid updates.
+    void set_mode(Mode mode);
+    Mode mode() const { return current.mode; }
 
     // Supply positive weights for dy or use the trapezoidal rule in ln y.
     // Each init clears any previously selected temperature grid.
@@ -102,8 +121,8 @@ public:
     // at the current fixed Tg_Tz.
     void update_temperature(double theta_gamma);
 
-    // Optional linear interpolation between selected temperatures. An empty grid restores
-    // direct integration. Temperatures outside the grid always use direct integration.
+    // Optional interpolation for the pair modes. The two emissivity modes always evaluate
+    // their source directly. An empty temperature grid restores direct integration.
     void set_temperature_grid(const vector<double> &temperatures);
 
     // References refer to the current state. Copy the result to retain an earlier temperature.
@@ -111,7 +130,7 @@ public:
     const Matrix &Get_Mdc(double theta_gamma);
     void Get_Mdc(double theta_gamma, Matrix &Mdc);
 
-    Response apply(const vector<double> &d, double Theta_e) const;
+    Response apply(const vector<double> &Delta_n_over_G, double Theta_e) const;
     Matrix coupled_matrix(double kappa_DC_z, double T_z, double U_z_over_CV) const;
 };
 
@@ -126,9 +145,11 @@ double ae_over_theta(double y, double theta_gamma);
 void setup_coefficients(const vector<double> &yarr, double theta_gamma, vector<Coefficients> &rates);
 
 void compute_mixing_matrix(const vector<double> &yarr, double theta_gamma,
-                           const vector<double> &Int_wi, MixingMatrix &result, int order=1);
+                           const vector<double> &Int_wi, MixingMatrix &result, int order=1,
+                           Mode mode=Mode::full);
 void compute_mixing_matrix(const vector<double> &yarr, double theta_gamma,
-                           MixingMatrix &result, int order=1);
+                           MixingMatrix &result, int order=1,
+                           Mode mode=Mode::full);
 
 MixingMatrix interpolate(const MixingMatrix &lower, const MixingMatrix &upper, double theta_gamma);
 
