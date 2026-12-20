@@ -802,12 +802,15 @@ bool runmode_interpolate_tables(runparams& rp)
         {ifile >> input;
         std::cout << input << std::endl;}
         
-        double p= -1.+pow(std::stod(input),2);
-        
+        const double gamma = std::stod(input);
         std::cout << "e= " << input;
+
+        // The next header line gives beta. The table coordinate is p = gamma * beta.
+        for(int i=0; i<4; i++) ifile >> input;
+        const double beta = std::stod(input);
+        const double p = gamma * beta;
         std::cout << "\np= " << p;
         
-        std::getline(ifile,input);
         std::getline(ifile,input);
         
         for(int i=0; i<4; i++) ifile >> input;
