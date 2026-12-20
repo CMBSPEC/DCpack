@@ -18,16 +18,33 @@ dc.init(yarr, Int_wi, theta_gamma, 3);    // cubic Lagrange interpolation in y
 
 dc.update_temperature(theta_new);
 const auto &m = dc.data();                // M, M_soft, B, E, E_soft and rates
-auto rate = dc.apply(d, delta_e);         // photons, soft, hard and matter
+auto rate = dc.apply(d, Theta_e);         // photons, soft, hard and matter
 ```
 
 - For linear interpolation and default trapezoidal weights in $\ln y$, use `Mdc_representation dc(yarr, theta_gamma);`.
 - The class retains the grid, weights and interpolation stencils. Each new temperature updates the matrices, loss coefficients $B_i=-M_{ii}$, temperature columns and `m.rates[i]` with $H_{\rm DC}$, $a_e$ and $a_e/\theta_\gamma$. Repeated temperatures reuse the current result. The CSpack-style call `const auto &M = dc.Get_Mdc(theta_new);` updates the same state.
-- Use $d_i=\Delta n_i/G_i$ with $G_i=y_i e^{-y_i}/(1-e^{-y_i})^2$ and $\delta_e=(T_e-T_\gamma)/T_\gamma$. The photon response is $y_i^3\partial_\tau n_i/\kappa_{\rm DC}$. The hard component conserves photon number. The soft component accounts for net photon production. The matter term balances the total photon energy change.
+- Use $d_i=\Delta n_i/G_i$ with $G_i=y_i e^{-y_i}/(1-e^{-y_i})^2$ and $\Theta_e=(T_e-T_\gamma)/T_\gamma$. The photon response is $y_i^3\partial_\tau n_i/\kappa_{\rm DC}$. The hard component conserves photon number. The soft component accounts for net photon production. The matter term balances the total photon energy change.
 - For an implicit solver evolving $(\Delta n_i,\Delta T_e)$, call `dc.coupled_matrix(kappa_DC, T_gamma, U_gamma_over_CV)` with the current physical factors.
 - Direct integration is the default. For many nearby temperatures, `dc.set_temperature_grid({0.019, 0.021, 0.023});` enables linear interpolation of the matrices between cached temperatures. Check convergence with temperature spacing. Use `dc.set_temperature_grid({});` to return to direct integration.
 
 The [mixing matrix guide](Examples/DC_mixing_matrix.md) covers normalisation, the Gould limit, the soft cutoff at $y=150$ and conservation checks. See [the working example](Examples/check_DC_operator.cpp) for CSpack weights and temperature updates.
+
+### Using a reference temperature
+
+Let $T_\gamma$ describe the high-frequency blackbody and use $T_z$ for the solver grid. Define $r=T_\gamma/T_z=1+\Theta_\gamma$, $x=h\nu/(k_BT_z)$ and $\theta_z=k_BT_z/(m_ec^2)$. DCpack evaluates the thermal kernel at $y=x/r$ and $\theta_\gamma=r\theta_z$. The emissivity in units of $\kappa_{\rm DC}(T_z)$ is $r^5 H_{\rm DC}(y,\theta_\gamma)$.
+
+```cpp
+Mdc_representation dc;
+dc.init_Tz(xarr, Int_wi, theta_z, Tg_Tz, 3);  // weights for dx
+dc.update_Tz(theta_z_new, Tg_Tz_new);
+
+const auto &m = dc.data();
+auto d = m.d_from_Delta_n_z(Delta_n_z);      // if Delta_n_z = n - n_Pl(x)
+auto rate = dc.apply(d, Theta_e);
+auto block = dc.coupled_matrix(kappa_DC_z, T_z, U_z_over_CV);
+```
+
+The electron perturbation is always $\Theta_e=(T_e-T_\gamma)/T_\gamma$. A spectrum already centred on $T_\gamma$ uses $d_i=\Delta n_i/G(y_i)$ directly. The returned photon response is $x_i^3\partial_\tau n_i/\kappa_{\rm DC}(T_z)$. The matrix includes the fifth power. Use `m.H_DC_Tz(i)` or `H_DC_Tz(x, theta_z, Tg_Tz)` for the corresponding emissivity alone.
 
 ## Run one point
 

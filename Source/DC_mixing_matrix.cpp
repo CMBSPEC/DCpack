@@ -82,6 +82,16 @@ void check_temperature(double theta_gamma)
         throw domain_error("DC_mixing_matrix requires 0 <= theta_gamma <= 0.03");
 }
 
+//--------------------------------------------------------------------------------------------------
+// x^3/kappa_DC_z = (T_gamma/T_z)^5 y^3/kappa_DC_gamma since kappa_DC scales as T^2.
+//--------------------------------------------------------------------------------------------------
+double emissivity_scale(double Tg_Tz)
+{
+    const double r2=Tg_Tz*Tg_Tz, r5=r2*r2*Tg_Tz;
+    if(!(r5>0.0 && isfinite(r5))) throw domain_error("Invalid DC temperature ratio T_gamma/T_z");
+    return r5;
+}
+
 void check_y(double y)
 {
     if(y<0.0 || !isfinite(y))
@@ -147,6 +157,17 @@ Coefficients coefficients(double y, double theta_gamma)
 double H_DC(double y, double theta_gamma) { return coefficients(y,theta_gamma).H_DC; }
 double a_e(double y, double theta_gamma) { return coefficients(y,theta_gamma).a_e; }
 double ae_over_theta(double y, double theta_gamma) { return coefficients(y,theta_gamma).ae_over_theta; }
+
+double H_DC_Tz(double x, double theta_z, double Tg_Tz)
+{
+    const double scale=emissivity_scale(Tg_Tz);
+    return scale*H_DC(x/Tg_Tz,theta_z*Tg_Tz);
+}
+
+double MixingMatrix :: H_DC_Tz(size_t i) const
+{
+    return emissivity_scale(Tg_Tz)*rates.at(i).H_DC;
+}
 
 void setup_coefficients(const vector<double> &yarr, double theta_gamma,
                         vector<Coefficients> &rates)
@@ -399,17 +420,20 @@ vector<double> log_weights(const vector<double> &y, int order)
 //==================================================================================================
 struct FrequencyGrid
 {
-    vector<double> y, w;
+    vector<double> x, y, w;
     int order;
+    double Tg_Tz, scale;
     vector<Interval> basis;
 
-    FrequencyGrid(const vector<double> &yarr, const vector<double> &Int_wi, int degree)
-        : y(yarr), w(Int_wi), order(degree)
+    FrequencyGrid(const vector<double> &xarr, const vector<double> &Int_wi, int degree,
+                  double ratio=1.0)
+        : x(xarr), y(xarr), w(Int_wi), order(degree), Tg_Tz(ratio), scale(emissivity_scale(ratio))
     {
+        for(double &yi : y) yi/=Tg_Tz;
         check_grid(y,order);
         if(w.size()!=y.size()) throw invalid_argument("One integration weight required per frequency");
         for(double wi : w)
-            if(!(isfinite(wi) && wi>0.0)) throw invalid_argument("DC requires positive finite dy weights");
+            if(!(isfinite(wi) && wi>0.0)) throw invalid_argument("DC requires positive finite integration weights");
 
         basis.reserve(y.size()-1);
         for(size_t j=0; j+1<y.size(); ++j) basis.emplace_back(y,j,order);
@@ -427,6 +451,8 @@ MixingMatrix FrequencyGrid :: compute(double theta_gamma) const
     MixingMatrix out;
     setup_coefficients(y,theta_gamma,out.rates);
     out.theta_gamma=theta_gamma;
+    out.Tg_Tz=Tg_Tz;
+    out.x=x;
     out.order=order;
     out.y=y;
     out.w=w;
@@ -439,16 +465,17 @@ MixingMatrix FrequencyGrid :: compute(double theta_gamma) const
     for(size_t k=0; k<n && y[k]<=y_cutoff && 2.0*y[k]<y.back(); ++k)
         integrate_pairs(out,basis,k);
 
-    // Recover the other triangle by reciprocity and fix the diagonal by equilibrium.
+    // The common 1/Tg_Tz in the dy weights cancels between the event and its output row.
+    // Retain dx weights for the energy integral and convert both photon channels to x units.
     for(size_t i=0; i<n; ++i)
     {
-        out.E[i]/=w[i];
-        out.E_soft[i]/=w[i];
-        for(size_t j=0; j<n; ++j) out.M_soft[i][j]/=w[i];
+        out.E[i]=scale*(out.E[i]/w[i]);
+        out.E_soft[i]=scale*(out.E_soft[i]/w[i]);
+        for(size_t j=0; j<n; ++j) out.M_soft[i][j]=scale*(out.M_soft[i][j]/w[i]);
         for(size_t j=i+1; j<n; ++j)
         {
-            out.M[j][i]=out.M[i][j]/w[j];
-            out.M[i][j]/=w[i];
+            out.M[j][i]=scale*(out.M[i][j]/w[j]);
+            out.M[i][j]=scale*(out.M[i][j]/w[i]);
         }
     }
     finish_rows(out);
@@ -472,8 +499,9 @@ void compute_mixing_matrix(const vector<double> &yarr, double theta_gamma,
 
 MixingMatrix interpolate(const MixingMatrix &lower, const MixingMatrix &upper, double theta_gamma)
 {
-    if(lower.y.empty() || lower.y!=upper.y || lower.w!=upper.w || lower.order!=upper.order)
-        throw invalid_argument("DC interpolation requires the same grid, weights and order");
+    if(lower.y.empty() || lower.Tg_Tz!=upper.Tg_Tz || lower.x!=upper.x || lower.y!=upper.y ||
+       lower.w!=upper.w || lower.order!=upper.order)
+        throw invalid_argument("DC interpolation requires the same grids, ratio, weights and order");
     if(!(lower.theta_gamma<upper.theta_gamma && lower.theta_gamma<=theta_gamma &&
          theta_gamma<=upper.theta_gamma))
         throw domain_error("DC interpolation requires two bracketing temperatures");
@@ -528,10 +556,40 @@ void Mdc_representation :: init(const vector<double> &yarr, double theta_gamma, 
 void Mdc_representation :: init(const vector<double> &yarr, const vector<double> &Int_wi,
                                 double theta_gamma, int order)
 {
-    // Keep the previous state usable if the new grid or temperature is invalid.
+    init_Tz(yarr,Int_wi,theta_gamma,1.0,order);
+}
+
+//--------------------------------------------------------------------------------------------------
+// Keep the solver grid fixed in x. Only a change of T_gamma/T_z moves the thermal grid.
+//--------------------------------------------------------------------------------------------------
+void Mdc_representation :: init_Tz(const vector<double> &xarr, double theta_z, double Tg_Tz, int order)
+{
+    init_Tz(xarr,log_weights(xarr,order),theta_z,Tg_Tz,order);
+}
+
+void Mdc_representation :: init_Tz(const vector<double> &xarr, const vector<double> &Int_wi,
+                                  double theta_z, double Tg_Tz, int order)
+{
     Mdc_representation next;
-    next.grid=make_shared<FrequencyGrid>(yarr,Int_wi,order);
-    next.current=next.grid->compute(theta_gamma);
+    next.grid=make_shared<FrequencyGrid>(xarr,Int_wi,order,Tg_Tz);
+    next.current=next.grid->compute(theta_z*Tg_Tz);
+    swap(*this,next);
+}
+
+void Mdc_representation :: update_Tz(double theta_z, double Tg_Tz)
+{
+    const double theta_gamma=theta_z*Tg_Tz;
+    if(Tg_Tz==data().Tg_Tz)
+    {
+        update_temperature(theta_gamma);
+        return;
+    }
+
+    // Preserve the requested theta_gamma knots, but rebuild their matrices on the new y grid.
+    Mdc_representation next;
+    next.grid=make_shared<FrequencyGrid>(grid->x,grid->w,grid->order,Tg_Tz);
+    next.theta_grid=theta_grid;
+    next.current=next.at_temperature(theta_gamma);
     swap(*this,next);
 }
 
@@ -613,20 +671,50 @@ void Mdc_representation :: Get_Mdc(double theta_gamma, Matrix &Mdc)
     Mdc=Get_Mdc(theta_gamma);
 }
 
-Response Mdc_representation :: apply(const vector<double> &d, double delta_e) const
+Response Mdc_representation :: apply(const vector<double> &d, double Theta_e) const
 {
-    return data().apply(d,delta_e);
+    return data().apply(d,Theta_e);
 }
 
-Matrix Mdc_representation :: coupled_matrix(double kappa_DC, double T_gamma, double U_gamma_over_CV) const
+Matrix Mdc_representation :: coupled_matrix(double kappa_DC_z, double T_z, double U_z_over_CV) const
 {
-    return data().coupled_matrix(kappa_DC,T_gamma,U_gamma_over_CV);
+    return data().coupled_matrix(kappa_DC_z,T_z,U_z_over_CV);
 }
 
 //==================================================================================================
 // Application to a spectrum and conversion to physical variables
 //==================================================================================================
-Response MixingMatrix :: apply(const vector<double> &d, double delta_e) const
+namespace {
+
+double G(double y)
+{
+    const double den=-expm1(-y);
+    const double value=y*exp(-y)/(den*den);
+    if(!(value>0.0 && isfinite(value)))
+        throw overflow_error("G is outside floating point range. Use the scaled DC operator");
+    return value;
+}
+
+} // anonymous namespace
+
+vector<double> MixingMatrix :: d_from_Delta_n_z(const vector<double> &Delta_n_z) const
+{
+    if(y.empty() || Delta_n_z.size()!=y.size())
+        throw invalid_argument("DC matrix and spectrum sizes disagree");
+
+    vector<double> d(y.size());
+    for(size_t i=0; i<y.size(); ++i)
+    {
+        // n_Pl(y) - n_Pl(x). Use expm1 for a small temperature shift and keep exponents negative.
+        const double shift=y[i]*(Tg_Tz-1.0);
+        const double diff=shift>=0.0 ? -exp(-y[i])*expm1(-shift) : exp(-x[i])*expm1(shift);
+        const double dn=diff/(expm1(-x[i])*expm1(-y[i]));
+        d[i]=(Delta_n_z[i]-dn)/G(y[i]);
+    }
+    return d;
+}
+
+Response MixingMatrix :: apply(const vector<double> &d, double Theta_e) const
 {
     const size_t n=y.size();
     if(!n || d.size()!=n) throw invalid_argument("DC matrix and spectrum sizes disagree");
@@ -644,9 +732,9 @@ Response MixingMatrix :: apply(const vector<double> &d, double delta_e) const
             full.add(M[i][j]*diff);
             production.add(M_soft[i][j]*diff);
         }
-        full.add(E[i]*(delta_e-d[i]));
-        production.add(E_soft[i]*(delta_e-d[i]));
-        heat.add(w[i]*E[i]*(d[i]-delta_e));
+        full.add(E[i]*(Theta_e-d[i]));
+        production.add(E_soft[i]*(Theta_e-d[i]));
+        heat.add(w[i]*E[i]*(d[i]-Theta_e));
         result.photons[i]=full.value;
         result.soft[i]=production.value;
         result.hard[i]=full.value-production.value;
@@ -655,31 +743,26 @@ Response MixingMatrix :: apply(const vector<double> &d, double delta_e) const
     return result;
 }
 
-Matrix MixingMatrix :: coupled_matrix(double kappa_DC, double T_gamma, double U_gamma_over_CV) const
+Matrix MixingMatrix :: coupled_matrix(double kappa_DC_z, double T_z, double U_z_over_CV) const
 {
+    const double T_gamma=T_z*Tg_Tz;   // Theta_e = Delta T_e/T_gamma
     const size_t n=y.size();
-    if(!n || !isfinite(kappa_DC) || kappa_DC<0.0 || !isfinite(T_gamma) || T_gamma<=0.0 ||
-       !isfinite(U_gamma_over_CV) || U_gamma_over_CV<=0.0)
+    if(!n || !isfinite(kappa_DC_z) || kappa_DC_z<0.0 || !isfinite(T_gamma) || T_gamma<=0.0 ||
+       !isfinite(U_z_over_CV) || U_z_over_CV<=0.0)
         throw invalid_argument("Invalid DC matrix, prefactor, temperature or heat capacity");
     Matrix block(n+1,vector<double>(n+1));
-    vector<double> G(n);
-    for(size_t j=0; j<n; ++j)
-    {
-        const double den=-expm1(-y[j]);
-        G[j]=y[j]*exp(-y[j])/(den*den);
-        if(!(G[j]>0.0 && isfinite(G[j])))
-            throw overflow_error("G is outside floating point range. Use the scaled DC operator");
-    }
+    vector<double> Gy(n);
+    for(size_t j=0; j<n; ++j) Gy[j]=G(y[j]);
     Sum heat;
     for(size_t i=0; i<n; ++i)
     {
-        const double prefactor=kappa_DC/(y[i]*y[i]*y[i]);
-        for(size_t j=0; j<n; ++j) block[i][j]=prefactor*M[i][j]/G[j];
+        const double prefactor=kappa_DC_z/(x[i]*x[i]*x[i]);
+        for(size_t j=0; j<n; ++j) block[i][j]=prefactor*M[i][j]/Gy[j];
         block[i][n]=prefactor*E[i]/T_gamma;
-        block[n][i]=kappa_DC*U_gamma_over_CV*w[i]*E[i]/G[i];
+        block[n][i]=kappa_DC_z*U_z_over_CV*w[i]*E[i]/Gy[i];
         heat.add(w[i]*E[i]);
     }
-    block[n][n]=-kappa_DC*U_gamma_over_CV*heat.value/T_gamma;
+    block[n][n]=-kappa_DC_z*U_z_over_CV*heat.value/T_gamma;
     return block;
 }
 

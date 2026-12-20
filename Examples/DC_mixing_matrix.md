@@ -45,11 +45,11 @@ weights can become large.
 ## Apply to a distortion
 
 Write $G_i=y_i e^{-y_i}/(1-e^{-y_i})^2$, $d_i=\Delta n_i/G_i$ and
-$\delta_e=(T_e-T_\gamma)/T_\gamma$. Use the dimensionless temperature
+$\Theta_e=(T_e-T_\gamma)/T_\gamma$. Use the dimensionless temperature
 **difference** in this interface.
 
 ```cpp
-auto rate = op.apply(d, delta_e);
+auto rate = op.apply(d, Theta_e);
 ```
 
 - `rate.photons[i]` is $y_i^3\partial_\tau n_i/\kappa_{\rm DC}$.
@@ -66,11 +66,11 @@ The soft part is available separately as `m.M_soft` and `m.E_soft`.
 The application evaluates the equivalent difference form
 
 $$
-F_i=\sum_{j\ne i} M_{ij}(d_j-d_i)+E_i(\delta_e-d_i),
-\qquad Q_e=\sum_i w_i E_i(d_i-\delta_e).
+F_i=\sum_{j\ne i} M_{ij}(d_j-d_i)+E_i(\Theta_e-d_i),
+\qquad Q_e=\sum_i w_i E_i(d_i-\Theta_e).
 $$
 
-This gives exact zero for $d_i=\delta_e$ at all frequencies. For an
+This gives exact zero for $d_i=\Theta_e$ at all frequencies. For an
 implicit solver with state $(\Delta n_i,\Delta T_e)$, use the entire
 $(N+1)\times(N+1)$ block of Eq. (9.7) instead.
 
@@ -83,10 +83,102 @@ For a Gould calculation the shape uses `theta_gamma=0` in the setup
 and the actual radiation temperature in the prefactor and block. Include
 the DC terms only once when combining with the other processes.
 
+## Use a fixed reference grid
+
+The high-frequency blackbody sets $T_\gamma$. A solver can follow the
+expansion with a separate reference temperature $T_z$. We use
+
+$$
+\Theta_e=\frac{T_e-T_\gamma}{T_\gamma}, \qquad
+\Theta_\gamma=\frac{T_\gamma-T_z}{T_z}, \qquad
+r=1+\Theta_\gamma=\frac{T_\gamma}{T_z}.
+$$
+
+The capital $\Theta$ denotes a fractional perturbation. The lower-case
+$\theta_z=k_BT_z/(m_ec^2)$ and $\theta_\gamma=r\theta_z$ are dimensionless
+temperatures. Supply the **ratio** `Tg_Tz` to the class. The thermal fits
+require $0\le r\theta_z\le0.03$.
+
+```cpp
+dc::Mdc_representation op;
+op.init_Tz(xarr, Int_wi, theta_z, Tg_Tz, 3);   // Int_wi integrates dx
+op.update_Tz(theta_z_new, Tg_Tz_new);
+
+const auto &m = op.data();
+double H = m.rates[i].H_DC;     // thermal shape at y_i, theta_gamma
+double H_z = m.H_DC_Tz(i);      // includes (T_gamma/T_z)^5
+```
+
+Omit `Int_wi` for the default logarithmic quadrature. The supplied
+`m.x` and `m.w` stay fixed. The thermal grid is `m.y`, with
+$x=h\nu/(k_BT_z)$ and $y=x/r$. Changing $r$ rebuilds the thermal grid
+and discards matrices cached at the old ratio. The interpolation knots,
+`update_temperature` and `Get_Mdc` always refer to $\theta_\gamma$.
+Use `update_Tz` to change either $\theta_z$ or the ratio.
+
+### Emissivity and moments
+
+Write $\kappa_z=\kappa_{\rm DC}(T_z)$ and
+$\kappa_\gamma=\kappa_{\rm DC}(T_\gamma)$. The leading prefactor is
+proportional to temperature squared. The frequency denominator contributes
+three more powers of $r$. See [Chluba & Sunyaev, Eqs. (8) and (10)](https://arxiv.org/pdf/1109.6552#page=4).
+
+$$
+\frac{\kappa_\gamma}{y^3}H_{\rm DC}(y,\theta_\gamma)
+=\frac{\kappa_z}{x^3}\,r^5 H_{\rm DC}(x/r,r\theta_z).
+$$
+
+For a single frequency, `dc::H_DC_Tz(x, theta_z, Tg_Tz)` returns
+$r^5 H_{\rm DC}(x/r,r\theta_z)$. The cutoff is $y>150$, or $x>150r$.
+The physical electron energy fraction $a_e$ and its ratio to
+$\theta_\gamma$ retain their thermal definitions.
+
+The class includes $r^5$ once in `M`, `M_soft`, `B`, `E` and `E_soft`.
+The weights in the energy integral obey $dx=r\,dy$. Thus for the same
+physical frequencies and the same input $d$ we have
+
+$$
+F_{z,i}=\frac{x_i^3}{\kappa_z}\partial_\tau n_i=r^5 F_{\gamma,i},
+\qquad
+Q_{e,z}=\frac{C_V}{U_z\kappa_z}\partial_\tau T_e
+=-\sum_i w_i F_{z,i}=r^6 Q_{e,\gamma},
+$$
+
+where $U_z=8\pi(k_BT_z)^4/(hc)^3$. Hard photon number still satisfies
+$\sum_i w_i F^{\rm hard}_{z,i}/x_i=0$. Use the current physical factors
+at $T_z$ to construct the coupled block. The class divides the electron
+column by $T_\gamma=rT_z$ because $\Delta T_e=T_\gamma\Theta_e$.
+
+### Spectrum stored relative to the reference blackbody
+
+The collision term acts on the residual relative to $T_\gamma$. When the
+stored distortion is $\Delta n_z=n-n_{\rm Pl}(x)$, first form
+
+$$
+d_i=\frac{\Delta n_{z,i}-[n_{\rm Pl}(y_i)-n_{\rm Pl}(x_i)]}{G(y_i)}.
+$$
+
+```cpp
+auto d = m.d_from_Delta_n_z(Delta_n_z);
+auto rate = op.apply(d, Theta_e);
+auto block = op.coupled_matrix(kappa_DC_z, T_z, U_z_over_CV);
+```
+
+If the supplied distortion already uses $n_{\rm Pl}(y)$, simply divide
+it by $G(y)$. A pure blackbody at $T_\gamma$ has $d=0$ for every $T_z$.
+The block acts on $(n-n_{\rm Pl}(y), T_e-T_\gamma)$ at a fixed background.
+A solver using $\Delta n_z$ must subtract the same blackbody shift from
+its state when evaluating the source. Changes of the reference spectrum
+during evolution belong to the host solver.
+
+In the Wien tail a large blackbody shift can hide a tiny residual in
+$\Delta n_z$. Store the residual about $T_\gamma$ directly when this
+loss of precision matters.
+
 ## Update the temperature
 
-The class retains the Lagrange stencils. A new radiation temperature
-updates all matrices and coefficients together. Requesting the current
+At fixed $T_\gamma/T_z$ the class retains the Lagrange stencils. A new
+radiation temperature updates all matrices and coefficients together. Requesting the current
 temperature again skips the calculation. Use `init` again to change the
 frequency grid, weights or interpolation order. This clears any cached
 temperatures.
@@ -115,10 +207,10 @@ two or more strictly increasing temperatures in $[0,0.03]$.
 ```cpp
 op.set_temperature_grid({0.019, 0.021, 0.023});
 op.update_temperature(0.020);
-auto interpolated = op.apply(d, delta_e);
+auto interpolated = op.apply(d, Theta_e);
 
 op.set_temperature_grid({});   // restore direct quadrature at the current temperature
-auto direct = op.apply(d, delta_e);
+auto direct = op.apply(d, Theta_e);
 ```
 
 Changing this grid also updates the current result. The two bracketing
@@ -159,7 +251,9 @@ both boundaries to check truncation error. The Wien fit extrapolates for
 $100<s\le150$. The cutoff at larger $s$ applies only to the soft photon.
 
 For each event the same interpolation weights evaluate and deposit the
-hard photons. Their zeroth and first moments ensure
+hard photons. Their zeroth and first moments give the following identities
+on the thermal grid. On a reference grid replace $y_i$ by $x_i$ and use
+the corresponding $dx$ weights.
 
 $$
 w_i M_{ij}=w_j M_{ji},\qquad
@@ -186,4 +280,6 @@ standalone example uses ordinary trapezoidal weights in $y$ for that test.
 Both also run the log-grid benchmark, temperature interpolation, the
 Gould limit, equilibrium, column identities and the coupled block. The
 operator check also exercises temperature changes in both directions,
-invalid inputs, reinitialisation and a return to direct quadrature.
+invalid inputs, reinitialisation and a return to direct quadrature. It
+compares the same physical problem on both grids and checks the photon
+and electron scaling, conservation and the unscaled coupled matrix.

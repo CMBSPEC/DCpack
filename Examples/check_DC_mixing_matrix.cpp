@@ -77,6 +77,15 @@ int main()
     check(dc::H_DC(0,0)==1.0 && close(dc::ae_over_theta(0,0),3.579736267392906),"soft limit");
     check(dc::a_e(100,0)==0.0 && dc::ae_over_theta(100,0)>0.0,"cold limit");
 
+    // The cutoff is on the thermal grid, including when T_gamma and T_z differ.
+    for(double r : {0.75,1.0,1.25})
+    {
+        const double theta_z=0.02/r;
+        for(double y0 : {0.0,5.0,10.5,125.0,150.0})
+            check(close(dc::H_DC_Tz(r*y0,theta_z,r),pow(r,5)*dc::H_DC(y0,0.02)),"T_z emissivity");
+        check(dc::H_DC_Tz(151.0*r,theta_z,r)==0.0,"T_z soft cutoff");
+    }
+
     // The tabulated integral covers 1e-4 to 10. The last column is a fraction of the full rate.
     const double theta[]={0.001,0.01,0.02,0.03};
     const double direct[]={16.0537863,12.9096686,10.4541569,8.6767830};
