@@ -19,6 +19,12 @@ extern int vrb;
 //========================================================================================
 // MATHEMATICS
 //========================================================================================
+// Dimensionless electron kinetic energy, evaluated without cancellation at small p.
+inline double electron_kinetic_energy(double p, double gamma)
+{
+    return p * (p / (gamma + 1.));
+}
+
 double Power(double base, double exp);
 double Power(double base, int exp);
 long double Power(long double base, int exp);

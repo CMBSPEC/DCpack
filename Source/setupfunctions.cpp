@@ -474,25 +474,28 @@ bool runparams::parser_multithread_split(std::vector<std::string> valid_lines)
 bool runparams::deduce_beta()
 {
     if(dcpar.eps < 1.) return true;
-    
-    dcpar.beta = sqrt(1. - 1./dcpar.eps/dcpar.eps);
+
+    // For gamma-only input, factor the difference of squares.
+    dcpar.p_mom = std::sqrt(dcpar.eps - 1.) * std::sqrt(dcpar.eps + 1.);
+    dcpar.beta = dcpar.p_mom / dcpar.eps;
     return false;    
 }
 
 bool runparams::deduce_eps()
 {
     if(dcpar.beta < 0. || dcpar.beta > 1.) return true;
-    
-    dcpar.eps= 1./sqrt(1.-dcpar.beta*dcpar.beta);
+
+    dcpar.eps = 1. / std::sqrt((1. - dcpar.beta) * (1. + dcpar.beta));
+    dcpar.p_mom = dcpar.eps * dcpar.beta;
     return false;
 }
 
 bool runparams::deduce_eps_beta()
 {
     if(dcpar.p_mom < 0.) return true;
-    
-    dcpar.eps= sqrt(dcpar.p_mom*dcpar.p_mom +1.);
-    dcpar.beta= dcpar.p_mom/sqrt(1.+dcpar.p_mom*dcpar.p_mom);
+
+    dcpar.eps = std::hypot(1., dcpar.p_mom);
+    dcpar.beta = dcpar.p_mom / dcpar.eps;
     return false;
 }
 
@@ -552,9 +555,10 @@ double runparams::get_w2_max()
     double w_max_constellations = (1.+dcpar.beta)
                                     /(1.-dcpar.beta + 2.*dcpar.Om0/dcpar.eps);
                                        
-    double w_max_energy =   1. + dcpar.eps /dcpar.Om0 - 1./dcpar.Om0;
+    const double kinetic = electron_kinetic_energy(dcpar.p_mom, dcpar.eps);
+    double w_max_energy = 1. + kinetic / dcpar.Om0;
         
-    double w_crit = 0.5*(1. + dcpar.eps*dcpar.beta - dcpar.eps)/dcpar.Om0;
+    double w_crit = 0.5*(dcpar.p_mom - kinetic)/dcpar.Om0;
         
     double w2_max = w_crit < 1. ? w_max_energy : w_max_constellations;
         

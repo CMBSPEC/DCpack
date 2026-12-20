@@ -23,6 +23,15 @@ const double O_MIN = 1.e-4;
 const double O_MAX = 10.;
 const double W_MIN = 1.e-4;
 
+// For the lower-energy photon, the pair's kinematic upper limit is halved.
+static double lower_photon_limit(double p, double om0)
+{
+    const double gamma = std::hypot(1., p);
+    const double kinetic = electron_kinetic_energy(p, gamma);
+    if(0.5 * (p - kinetic) < om0) return 0.5 * (1. + kinetic / om0);
+    return 0.5 * (gamma + p) / (gamma - p + 2. * om0);
+}
+
 //========================================================================================
 // class interp_tables
 //========================================================================================
@@ -69,11 +78,7 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
         if(om0 < om_min) om0 = om_min;
         if(om0 > om_crit * 0.9999) om0 = om_crit * 0.9999;
         
-        double w_crit = 0.5*(1. + p - eps)/om0;
-        w2_max = w_crit < 1. ? 
-                        1. + eps / om0 - 1./om0 : // wmax energy
-                        (eps+p)/(eps-p + 2.*om0); // w_max_constellations
-        w2_max /= 2.;
+        w2_max = lower_photon_limit(p, om0);
         
         this_tab = &tabA;
         
@@ -115,11 +120,7 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
             
             w2_min = w_max_constellations;
             
-            double w_crit = 0.5*(1. + p - eps)/om0;
-            w2_max = w_crit < 1. ? 
-                            1. + eps / om0 - 1./om0 : // wmax energy
-                            (eps+p)/(eps-p + 2.*om0); // w_max_constellations
-            w2_max /= 2.;
+            w2_max = lower_photon_limit(p, om0);
             
 //                 printf("Blow\n");
         }
@@ -205,13 +206,7 @@ bool interp_tables::check_p_om_w(double p, double om0, double w2)
 {
     if(w2 < W_MIN) return false;
     
-    double eps= sqrt(p*p +1.);
-    double w_crit = 0.5*(1. + p - eps)/om0;
-    w2_max = w_crit < 1. ? 
-                    1. + eps / om0 - 1./om0 : // wmax energy
-                    (eps+p)/(eps-p + 2.*om0); // w_max_constellations
-                    
-    return w2 < w2_max/2.;
+    return w2 < lower_photon_limit(p, om0);
 }
 
 //========================================================================================

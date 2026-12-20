@@ -92,9 +92,10 @@ bool runmode_standard(runparams &rp)
         double w_max_constellations = (1.+rp.dcpar.beta)
                                        /(1.-rp.dcpar.beta + 2.*rp.dcpar.Om0/rp.dcpar.eps);
                                        
-        double w_max_energy =   1. + rp.dcpar.eps /rp.dcpar.Om0 - 1./rp.dcpar.Om0;
+        const double kinetic = electron_kinetic_energy(rp.dcpar.p_mom, rp.dcpar.eps);
+        double w_max_energy = 1. + kinetic / rp.dcpar.Om0;
         
-        double w_crit = 0.5*(1. + rp.dcpar.eps*rp.dcpar.beta - rp.dcpar.eps)/rp.dcpar.Om0;
+        double w_crit = 0.5*(rp.dcpar.p_mom - kinetic)/rp.dcpar.Om0;
         
         double w2_max;
         
@@ -609,7 +610,7 @@ bool thread_split(double w2min, double w2max, runparams& rp, std::ofstream &ofil
     
     if(header)
     {
-        ofile << "# p = " << std::setprecision(12) << std::scientific << sqrt(rp.dcpar.eps*rp.dcpar.eps-1.)
+        ofile << "# p = " << std::setprecision(12) << std::scientific << rp.dcpar.p_mom
               << "\n# Om0 | \tw2\t\tH_w2\t\tprobability ...\n";
     }
     ofile << std::setprecision(6) << std::scientific << rp.dcpar.Om0;
