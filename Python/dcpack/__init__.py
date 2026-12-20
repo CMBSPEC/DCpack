@@ -2,7 +2,7 @@
 
 from .direct import KernelPoint, kernel
 from ._core import (
-    Coefficients, H_DC_Tz, MixingMatrix, Response, coefficients, y_cutoff,
+    Coefficients, H_DC_Tz, MixingMatrix, Response, __version__, coefficients, y_cutoff,
 )
 
 

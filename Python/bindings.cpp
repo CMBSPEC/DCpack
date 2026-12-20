@@ -107,6 +107,7 @@ PYBIND11_MODULE(_core, m)
     const auto response=namedtuple("Response","photons soft hard matter",arg("module")="dcpack");
     m.attr("Coefficients")=coefficients;
     m.attr("Response")=response;
+    m.attr("__version__")=DCPACK_VERSION;
     m.attr("y_cutoff")=dc::y_cutoff;
 
     m.def("coefficients",[coefficients](const Array &y, double theta_gamma) {

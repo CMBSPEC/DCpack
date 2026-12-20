@@ -5,6 +5,8 @@
 #ifndef DC_mixing_matrix_h
 #define DC_mixing_matrix_h
 
+#include "DCpack.h"
+
 #include <cstddef>
 #include <memory>
 #include <vector>

@@ -25,7 +25,7 @@ OBJS    = Source/setupfunctions.cpp 		\
           Tools/TrilinearInterpolation.cpp	\
           Tools/Patterson.cpp
 
-$(TARGET) : main.cpp $(OBJS)
+$(TARGET) : main.cpp $(OBJS) Include/DCpack.h
 	$(CC) -o $@ $< $(OBJS) $(CFLAGS) $(OPENMP) $(FFLAGS) $(LIBPATH)
 	
 clean:

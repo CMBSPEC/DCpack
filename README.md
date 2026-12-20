@@ -1,4 +1,4 @@
-# DCpack
+# DCpack 2.0
 
 DCpack computes double Compton emission, e⁻ + γ₀ → e⁻ + γ₁ + γ₂.
 The numerical methods and notation for the direct calculation are described in [Ravenni & Chluba, JCAP 10 (2020) 025](https://doi.org/10.1088/1475-7516/2020/10/025) ([preprint](https://arxiv.org/abs/2005.06941)).

@@ -1,6 +1,7 @@
 """Build DCpack from the C++ sources in the checkout or a standalone source archive."""
 
 from pathlib import Path
+import re
 from shutil import copy2
 import sys
 
@@ -12,7 +13,9 @@ from setuptools.command.sdist import sdist
 # A checkout uses the parent project directly. Only source archives need their own copy.
 root = Path("native") if Path("native").is_dir() else Path("..")
 source = "Source/DC_mixing_matrix.cpp"
-headers = ["Include/DC_mixing_matrix.h", "Source/DC_wien_coefficients.inc"]
+version_header = "Include/DCpack.h"
+headers = [version_header, "Include/DC_mixing_matrix.h", "Source/DC_wien_coefficients.inc"]
+version = re.search(r'#define DCPACK_VERSION "([^"]+)"', (root / version_header).read_text()).group(1)
 
 
 class DCpackSource(sdist):
@@ -25,6 +28,7 @@ class DCpackSource(sdist):
 
 
 setup(
+    version=version,
     ext_modules=[
         Extension(
             "dcpack._core",

@@ -11,6 +11,7 @@
 #include <string.h>
 #include <iomanip>
 
+#include "DCpack.h"
 #include "setupfunctions.h"
 
 extern bool is_singlew2, is_log_w, do_zoom, do_zoom_l;
@@ -574,7 +575,7 @@ double runparams::get_w2_max()
 void printgreetings()
 {
     std::cout << "======================================================================\n";
-    std::cout << "                                DCcalc                                \n";
+    std::cout << "                         DCcalc (" DCpackVersion ")\n";
     printfineline();
     
     if(is_singlew2) std::cout << "Running in single w2 mode\n";
@@ -767,7 +768,8 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                 break;
                 
             case 'h':
-                std::cout << "Calculates DC scattering emissivity (a.k.a. single photon kernel).\n"
+                std::cout << DCpackVersion << "\n"
+                          << "Calculates DC scattering emissivity (a.k.a. single photon kernel).\n"
                           << "Usage: DCcalc [OPTIONS] mode\n\n"
                           << "  mode == 'generate-scripts', 'multithread-split'\n\n"
                           << "  -f <spectrum.dat> interpolate-tables  Split a saved total spectrum\n"
