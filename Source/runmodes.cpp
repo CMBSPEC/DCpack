@@ -9,6 +9,7 @@
 #include <sstream>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 
 #include "runmodes.h"
 #include "DCfunctions.h"
@@ -291,6 +292,7 @@ bool runmode_standard(runparams &rp)
     }
     
 //Write header
+    of_1phKern << std::setprecision(std::numeric_limits<double>::max_digits10);
     of_1phKern << "# Renormalized Gould function w*H(w)\n"
                << "# ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
                << "# Run parameters are:\n";
@@ -299,10 +301,13 @@ bool runmode_standard(runparams &rp)
                                 << "\n#   beta    = " << rp.dcpar.beta;
     if(is_thermal_g) of_1phKern << "\n#   theta_g = " << rp.dcpar.theta_g;
     else             of_1phKern << "\n#   Om0     = " << rp.dcpar.Om0;
-    of_1phKern << "\n#   wmin    = " << rp.dcpar.wmin << ", Om_min = " << rp.dcpar.Ommin
-               << (is_thermal_g ? 
-            "\n#\n# 1:x_2\t\t2:I_4(Om_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
-            "\n#\n# 1:w_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n");
+    of_1phKern << "\n#   wmin    = " << rp.dcpar.wmin << ", Om_min = " << (is_thermal_g ? rp.dcpar.Ommin : rp.dcpar.wmin * rp.dcpar.Om0);
+    // Use the existing spacer line to keep the data at the same row offset.
+    of_1phKern << "\n#";
+    if(!is_thermal_e) of_1phKern << "   p_momentum = " << rp.dcpar.p_mom;
+    of_1phKern << (is_thermal_g ?
+            "\n# 1:x_2\t\t2:I_4(Om_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n" :
+            "\n# 1:w_2\t\t2:w_2*H(w_2)\t\t3:error\t\t\t4:probability\t5:fail\n#\n");
     
     for(int i = 0; i < v_w2.size(); i++)
     {
@@ -790,141 +795,77 @@ bool runmode_interpolate_tables(runparams& rp)
     }
     
     
-    if(true)
+    const std::string source = rp.is_parsefile ? rp.f_name : "../Results/OUTPUT_omega1/p0.001_Om1..dat";
+    std::ifstream input(source);
+    if(!input)
     {
-        std::ifstream ifile("../Results/OUTPUT_omega1/p0.001_Om1..dat");
-        std::ofstream ofile("../Results/OUTPUT_omega1/p0.001_Om1._Low.dat");
-        
-        std::string input; 
-        std::getline(ifile,input);
-        std::getline(ifile,input);
-        std::getline(ifile,input);
-        for(int i=0; i<4; i++)
-        {ifile >> input;
-        std::cout << input << std::endl;}
-        
-        const double gamma = std::stod(input);
-        std::cout << "e= " << input;
-
-        // The next header line gives beta. The table coordinate is p = gamma * beta.
-        for(int i=0; i<4; i++) ifile >> input;
-        const double beta = std::stod(input);
-        const double p = gamma * beta;
-        std::cout << "\np= " << p;
-        
-        std::getline(ifile,input);
-        
-        for(int i=0; i<4; i++) ifile >> input;
-        double om= std::stod(input);
-        
-        std::cout << "\nom= " << input;
-        
-        std::getline(ifile,input);
-        std::getline(ifile,input);
-        std::getline(ifile,input);
-        std::getline(ifile,input);
-        std::getline(ifile,input);
-        
-        while(true)
-        {
-            double w2;
-            ifile >> w2;
-            
-            if(ifile.eof()) break;
-            
-            ofile << w2 << "\t"; 
-            
-            double wH=0.;
-            
-            if(tab.check_p_om_w(p,om,w2))
-            {
-                if(tab.get_wH(p,om,w2,wH))
-                {
-                    return true;
-                }
-            }
-            
-            ifile >> w2;// wH_tot
-            std::getline(ifile,input);
-            
-            ofile << w2 << "\t"; //tot
-            
-            ofile << wH << "\t" << w2-wH << "\n";            
-        }
- 
-        
-        
-        ifile.close();
-        ofile.close();
+        printerror("Cannot read spectrum " + source);
+        return true;
     }
-    
-// Cannot be used I need the whole thing not only the low energy emissivity
-//     if(true)
-//     {
-//         std::ifstream ifile("output/OUTPUT_omega1/CS_p0.5_Om1.dat");
-//         std::ofstream ofile("output/OUTPUT_omega1/p0.5_Om1.dat_2");
-//         
-//         std::string input; 
-//         std::getline(ifile,input);
-//         std::getline(ifile,input);
-//         std::getline(ifile,input);
-//         for(int i=0; i<4; i++)
-//         {ifile >> input;
-//         std::cout << input << std::endl;}
-//         
-//         double p= -1.+pow(std::stod(input),2);
-//         
-//         std::cout << "e= " << input;
-//         std::cout << "\np= " << p;
-//         
-//         std::getline(ifile,input);
-//         std::getline(ifile,input);
-//         
-//         for(int i=0; i<4; i++) ifile >> input;
-//         double om= std::stod(input);
-//         
-//         std::cout << "\nom= " << input;
-//         
-//         std::getline(ifile,input);
-//         std::getline(ifile,input);
-//         std::getline(ifile,input);
-//         std::getline(ifile,input);
-//         std::getline(ifile,input);
-//         
-//         while(true)
-//         {
-//             double w2;
-//             ifile >> w2;
-//             
-//             if(ifile.eof()) break;
-//             
-//             ofile << w2 << "\t"; 
-//             
-//             double wH=0.;
-//             
-//             if(tab.check_p_om_w(p,om,w2))
-//             {
-//                 if(tab.get_wH(p,om,w2,wH))
-//                 {
-//                     return true;
-//                 }
-//             }
-//             
-//             ifile >> w2;// wH_tot
-//             std::getline(ifile,input);
-//             
-// //             ofile << w2 << "\t"; //tot
-//             
-//             ofile << wH << /*"\t" << w2-wH << */"\n";            
-//         }
-//  
-//         
-//         
-//         ifile.close();
-//         ofile.close();
-//     }
-    
-    
+
+    // Read by field name so both old and new monoenergetic spectra work.
+    double p = 0., gamma = 0., beta = 0., om = 0.;
+    bool has_p = false, has_gamma = false, has_beta = false;
+    std::string line;
+    while(input.peek() == '#' && std::getline(input, line))
+    {
+        std::istringstream header(line.substr(1));
+        std::string key, equals;
+        if(!(header >> key >> equals) || equals != "=") continue;
+        if(key == "p_momentum") has_p = bool(header >> p);
+        else if(key == "eps") has_gamma = bool(header >> gamma);
+        else if(key == "beta") has_beta = bool(header >> beta);
+        else if(key == "Om0") header >> om;
+    }
+
+    // A rounded legacy gamma may be exactly 1 even when beta is nonzero.
+    if(!has_p && has_gamma && has_beta) p = gamma * beta;
+    if(!(p > 0. && om > 0.) || !std::isfinite(p) || !std::isfinite(om))
+    {
+        printerror("Need a monoenergetic spectrum with Om0 and p_momentum or eps and beta");
+        return true;
+    }
+
+    std::cout << std::setprecision(std::numeric_limits<double>::max_digits10)
+              << "p= " << p << "\nom= " << om << "\n";
+    const size_t ext = source.size() >= 4 && source.substr(source.size()-4) == ".dat"
+                       ? source.size()-4 : source.size();
+    const std::string dest = source.substr(0, ext) + "_Low.dat";
+    if(std::ifstream(dest) && !rp.is_experimental)
+    {
+        printerror("Output already exists: " + dest);
+        return true;
+    }
+
+    // Validate and interpolate before creating a file, including for failed reads.
+    std::ostringstream output;
+    output << std::setprecision(std::numeric_limits<double>::max_digits10);
+    while(std::getline(input, line))
+    {
+        if(line.empty() || line[0] == '#') continue;
+        std::istringstream row(line);
+        double w2, total, low = 0.;
+        if(!(row >> w2 >> total) || !(w2 >= 1.e-4) || !std::isfinite(total))
+        {
+            printerror("Invalid spectrum row or w2 below the table minimum (1e-4) in " + source);
+            return true;
+        }
+        if(tab.check_p_om_w(p, om, w2) && tab.get_wH(p, om, w2, low)) return true;
+        output << w2 << '\t' << total << '\t' << low << '\t' << total-low << '\n';
+    }
+    if(input.bad() || output.tellp() == 0)
+    {
+        printerror("No readable spectrum in " + source);
+        return true;
+    }
+    std::ofstream file(dest);
+    file << output.str();
+    file.close();
+    if(!file)
+    {
+        printerror("Cannot write " + dest);
+        return true;
+    }
     return false;
 }
 

@@ -53,9 +53,10 @@ bool interp_tables::get_wH(double p, double om0, double w2, double &wH)
     
     table_data *this_tab;
     
-    if(p > P_MAX)
+    if(!(p >= P_MIN && p < P_MAX && om0 > 0. && om0 < O_MAX))
     {
-        printerror("p too high for these tables");
+        wH = 0.;
+        printerror("Interpolation needs 1e-4 <= p < 7.931016603333 and 0 < omega0 < 10");
         return true;
     } 
     
@@ -247,7 +248,8 @@ table_data::table_data(std::string region)
 //----------------------------------------------------------------------------------------
 bool table_data::load_data()
 {
-    std::string opath = "Data/Tables3/";
+    const std::string opath = check_if_dir_exists("Data/Tables3/")
+                              ? "Data/Tables3/" : "Data/Tables/";
     
     for(int i= p_ind_i; i <= p_ind_f; i++)
     {

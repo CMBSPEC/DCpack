@@ -251,6 +251,9 @@ bool runparams::preparefiles(std::ofstream & of_1phKern)
 //----------------------------------------------------------------------------------------
 bool runparams::read_input()
 {
+    // For the photon split, -f is the saved spectrum itself.
+    if(mode=="interpolate-tables") return false;
+
     //if we are reading the parameters from file, we do it now
     if(!is_parsefile)
     {
@@ -473,7 +476,7 @@ bool runparams::parser_multithread_split(std::vector<std::string> valid_lines)
 //----------------------------------------------------------------------------------------
 bool runparams::deduce_beta()
 {
-    if(dcpar.eps < 1.) return true;
+    if(!std::isfinite(dcpar.eps) || dcpar.eps < 1.) return true;
 
     // For gamma-only input, factor the difference of squares.
     dcpar.p_mom = std::sqrt(dcpar.eps - 1.) * std::sqrt(dcpar.eps + 1.);
@@ -483,7 +486,7 @@ bool runparams::deduce_beta()
 
 bool runparams::deduce_eps()
 {
-    if(dcpar.beta < 0. || dcpar.beta > 1.) return true;
+    if(!(dcpar.beta >= 0. && dcpar.beta < 1.)) return true;
 
     dcpar.eps = 1. / std::sqrt((1. - dcpar.beta) * (1. + dcpar.beta));
     dcpar.p_mom = dcpar.eps * dcpar.beta;
@@ -492,7 +495,7 @@ bool runparams::deduce_eps()
 
 bool runparams::deduce_eps_beta()
 {
-    if(dcpar.p_mom < 0.) return true;
+    if(!std::isfinite(dcpar.p_mom) || dcpar.p_mom < 0.) return true;
 
     dcpar.eps = std::hypot(1., dcpar.p_mom);
     dcpar.beta = dcpar.p_mom / dcpar.eps;
@@ -767,6 +770,7 @@ bool getoptions(int argc, char *const  argv[], runparams &rp)
                 std::cout << "Calculates DC scattering emissivity (a.k.a. single photon kernel).\n"
                           << "Usage: DCcalc [OPTIONS] mode\n\n"
                           << "  mode == 'generate-scripts', 'multithread-split'\n\n"
+                          << "  -f <spectrum.dat> interpolate-tables  Split a saved total spectrum\n"
                           << "  -f <file> \tParameter file name\n"
                           << "  -w \t\tIntegrates the emissivity for a single w2 value\n"
                           << "  -l \t\tUse logarithmically spaced w2\n"
