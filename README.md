@@ -3,6 +3,22 @@
 DCpack computes double Compton emission, e⁻ + γ₀ → e⁻ + γ₁ + γ₂.
 The numerical methods and notation for the direct calculation are described in [Ravenni & Chluba, JCAP 10 (2020) 025](https://doi.org/10.1088/1475-7516/2020/10/025) ([preprint](https://arxiv.org/abs/2005.06941)).
 
+## Python interface
+
+The [Python guide](Python/README.md) covers installation, temperature updates and the optional monoenergetic `DCcalc` interface. The [example notebook](Python/notebooks/DCpack_examples.ipynb) plots the thermal fits and compares photon number and energy transfer in the four mixing modes.
+
+From the repository root, run `python -m pip install ./Python` in a virtual environment. With the local build dependencies installed, `make py` builds in place, `make check-python` runs the tests and `make notebook` opens JupyterLab.
+
+```python
+import numpy as np
+import dcpack as dc
+
+y = np.geomspace(1.e-5, 150, 641)
+op = dc.MixingMatrix(y, theta_gamma=0.02, order=3)
+Delta_n_over_G = 1.e-5 * (y / np.tanh(y / 2) - 4)
+rate = op.apply(Delta_n_over_G, Theta_e=0.0)
+```
+
 ## Double Compton mixing matrix
 
 Use [`Mdc_representation`](Include/DC_mixing_matrix.h) for the linearised photon and electron equations. Compile `Source/DC_mixing_matrix.cpp` with `-IInclude` and C++11 or later. The mixing matrix uses the built-in thermal fits and needs only the standard library. Run `make check-mixing` to build and run both examples.

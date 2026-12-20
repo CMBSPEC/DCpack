@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68", "wheel", "pybind11>=2.12"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dcpack"
+version = "0.1.0"
+description = "NumPy interface to the DCpack double Compton kernels and mixing matrix"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.23"]
+
+[project.optional-dependencies]
+examples = ["jupyterlab>=4", "matplotlib>=3.7", "ipykernel"]
+
+[tool.setuptools]
+packages = ["dcpack"]

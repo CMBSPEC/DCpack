@@ -42,3 +42,17 @@ check-mixing:
 	    $(CC) $(CFLAGS) $(INCLUDEPATH) Examples/$$test.cpp "$$work/mixing.o" -o "$$work/check"; \
 	    "$$work/check"; \
 	done
+
+# Python bindings use the standalone mixing matrix. Prefer an active virtual environment.
+PYTHON ?= $(if $(VIRTUAL_ENV),$(VIRTUAL_ENV)/bin/python,$(or $(wildcard /opt/homebrew/bin/python3),python3))
+JUPYTER ?= $(if $(VIRTUAL_ENV),$(VIRTUAL_ENV)/bin/jupyter-lab,$(or $(wildcard /opt/homebrew/bin/jupyter-lab),jupyter-lab))
+
+.PHONY: py check-python notebook
+py:
+	cd Python && "$(PYTHON)" setup.py build_ext --inplace
+
+check-python: py
+	cd Python && "$(PYTHON)" -m unittest discover -s tests -v
+
+notebook: py
+	cd Python && PYTHONPATH="$$PWD$${PYTHONPATH:+:$$PYTHONPATH}" "$(JUPYTER)" notebooks/DCpack_examples.ipynb
