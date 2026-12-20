@@ -1,0 +1,686 @@
+//==================================================================================================
+// Equilibrium fits used in the double Compton mixing matrix.
+// See Appendix C (fits) and Section 9 (matrix) of Double Compton Equilibrium, December 2026.
+//==================================================================================================
+
+#include "DC_mixing_matrix.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <stdexcept>
+
+namespace DC_mixing_matrix {
+namespace {
+
+constexpr double pi = 3.14159265358979323846;
+constexpr double I4 = 4.0*pi*pi*pi*pi/15.0;
+constexpr double A0 = 2.0*pi*pi/3.0-3.0;
+constexpr int N = 13;
+
+//==================================================================================================
+// Thermal fits, Appendix C
+//==================================================================================================
+// Table 1. Factor out exp(-2y) and theta_gamma before joining the fits.
+struct Scaled
+{
+    double H, ae;
+};
+
+Scaled rational(double y, double s)
+{
+    const double PH = (1.0+1.7*y)*(1.0+s*(0.120438-0.0022421*s))
+                    + y*y*(1.7234+0.26547*s
+                    + y*(1.2071+s*(0.26889-0.032304*s)
+                    + y*(0.64920+0.17659*s
+                    + y*(0.17306+0.012186*s
+                    + y*(0.14691*10.5/I4+0.029412*s)))));
+    const double QH = (1.0+0.2*y)*(1.0+s*(0.545222+0.043148*s))
+                    + y*y*(0.14691+s*(0.099135+0.011474*s)
+                    + y*(s*(0.022175+0.010626*s)
+                    + y*(0.00024813*s*s)));
+    const double Pe = (1.0+0.46697*y)*(1.0-s*(0.00897344+0.035592*s))
+                    + y*y*(0.099199+0.053884*s
+                    + y*(0.11271+0.059994*s
+                    + y*(0.14576+0.10678*s
+                    + y*(0.00089048*127.0/(35.0*A0)+0.00018492*s))));
+    const double Qe = (1.0+0.46697*y)*(1.0+s*(0.326555-0.082704*s))
+                    + y*y*(0.36541+0.30060*s
+                    + y*(0.14515+s*(0.098032+0.017078*s)
+                    + y*(0.00089048+s*(0.015170+0.0083317*s))));
+    return {PH/QH, A0*Pe/Qe};
+}
+
+#include "DC_wien_coefficients.inc"
+
+// Clenshaw recurrence for sum_k c[k] T_k(x), including the full constant term.
+double chebyshev(const double *c, double x)
+{
+    double b1=0.0, b2=0.0;
+    for(int k=N-1; k>0; --k)
+    {
+        const double b = c[k]+2.0*x*b1-b2;
+        b2=b1;
+        b1=b;
+    }
+    return c[0]+x*b1-b2;
+}
+
+void project_temperature(const double c[N][N], double r, double *out)
+{
+    for(int k=0; k<N; ++k)
+    {
+        double column[N];
+        for(int j=0; j<N; ++j) column[j]=c[j][k];
+        out[k]=chebyshev(column, r);
+    }
+}
+
+void check_temperature(double theta_gamma)
+{
+    if(!(0.0<=theta_gamma && theta_gamma<=0.03))
+        throw domain_error("DC_mixing_matrix requires 0 <= theta_gamma <= 0.03");
+}
+
+void check_y(double y)
+{
+    if(y<0.0 || !isfinite(y))
+        throw domain_error("DC_mixing_matrix requires finite y >= 0");
+}
+
+// Temperature data are local to a single scalar or grid call. Prepare the tail only if needed.
+class Fit
+{
+    const double theta;
+    bool ready;
+    double H[N], ae[N];
+
+    Scaled wien(double y)
+    {
+        if(!ready)
+        {
+            const double r=2.0*log1p(300.0*theta)/log(10.0)-1.0;
+            project_temperature(H_tail, r, H);
+            project_temperature(ae_tail, r, ae);
+            ready=true;
+        }
+
+        const double z=2.0*log10(y/10.0)-1.0;
+        return {y*y*y*y*exp(chebyshev(H,z)), y*exp(chebyshev(ae,z))};
+    }
+
+    Scaled scaled(double y)
+    {
+        if(y<=10.0) return rational(y,theta/0.03);
+        if(y>=11.0) return wien(y);
+
+        const Scaled low=rational(y,theta/0.03), high=wien(y);
+        const double w=(y-10.0)*(y-10.0)*(23.0-2.0*y);
+        return {(1.0-w)*low.H+w*high.H, (1.0-w)*low.ae+w*high.ae};
+    }
+
+public:
+    explicit Fit(double theta_gamma) : theta(theta_gamma), ready(false)
+    {
+        check_temperature(theta_gamma);
+    }
+
+    Coefficients evaluate(double y)
+    {
+        if(y>y_cutoff) return {0.0, 0.0, 0.0};
+        const Scaled values=scaled(y);
+        return {exp(-2.0*y)*values.H, theta*values.ae, values.ae};
+    }
+};
+
+} // anonymous namespace
+
+//==================================================================================================
+// Equilibrium coefficients
+//==================================================================================================
+Coefficients coefficients(double y, double theta_gamma)
+{
+    check_y(y);
+    return Fit(theta_gamma).evaluate(y);
+}
+
+double H_DC(double y, double theta_gamma) { return coefficients(y,theta_gamma).H_DC; }
+double a_e(double y, double theta_gamma) { return coefficients(y,theta_gamma).a_e; }
+double ae_over_theta(double y, double theta_gamma) { return coefficients(y,theta_gamma).ae_over_theta; }
+
+void setup_coefficients(const vector<double> &yarr, double theta_gamma,
+                        vector<Coefficients> &rates)
+{
+    Fit fit(theta_gamma);
+    for(double y : yarr) check_y(y);  // Leave existing rates intact if a grid point is invalid.
+    rates.resize(yarr.size());
+    for(size_t i=0; i<yarr.size(); ++i) rates[i]=fit.evaluate(yarr[i]);
+}
+
+//==================================================================================================
+// Ordered pair integration (Secs. 7 and 9). Only complete pairs s <= v, u=v+s <= y_max enter.
+//==================================================================================================
+namespace {
+
+// Four-point Gauss-Legendre rule on [0,1]. Split at knots in both hard photon frequencies.
+constexpr double xg[] = {0.06943184420297371, 0.33000947820757187,
+                         0.66999052179242813, 0.93056815579702629};
+constexpr double wg[] = {0.17392742256872693, 0.32607257743127307,
+                         0.32607257743127307, 0.17392742256872693};
+
+//--------------------------------------------------------------------------------------------------
+// exp(2s) P_tilde_s(v)/I4. The common scaling cancels in the normalised probability.
+// At theta=0 this times exp(-2s) is already H_DC P_s for the exact Gould limit.
+//--------------------------------------------------------------------------------------------------
+double pair_weight(double s, double v, double theta)
+{
+    const double u=v+s, m=v+0.5*s;
+    const double w=s/u, z=w*(1.0-w);
+    const double g=(1.0+z*(-3.0+z*(1.5-z)))/(1.0-w);
+    const double em=exp(-m), t=m/(-expm1(-m));
+    const double den=1.0+2.1*theta*t*(1.0+em-t*em);  // 1 + 2.1 theta m (1+2n_m-G_m)
+    return u*u*u*u*g*exp(s-v)/(I4*expm1(-u)*expm1(-v)*den*den);
+}
+
+double normalisation(double s, double theta)
+{
+    // Integrate on the full thermal support, independently of the supplied grid.
+    // v-s=64 x^3 resolves the soft endpoint. The remaining exponential tail is negligible.
+    double sum=0.0;
+    constexpr int panels=64;
+    for(int j=0; j<panels; ++j)
+        for(int l=0; l<4; ++l)
+        {
+            const double x=(j+xg[l])/panels;
+            sum+=wg[l]*x*x*pair_weight(s,s+64.0*x*x*x,theta);
+        }
+    return sum*(192.0/panels);
+}
+
+//--------------------------------------------------------------------------------------------------
+// Combined interpolation weights for a single event. At most two cubic stencils and one
+// production bin. Merge overlapping bins before taking the outer product.
+//--------------------------------------------------------------------------------------------------
+struct Event
+{
+    size_t index[9];
+    double r[9];
+    int count=0;
+
+    void add(size_t i, double value)
+    {
+        for(int j=0; j<count; ++j)
+            if(index[j]==i) { r[j]+=value; return; }
+        index[count]=i;
+        r[count++]=value;
+    }
+};
+
+//--------------------------------------------------------------------------------------------------
+// Piecewise Lagrange basis on each grid interval. Interpolate q*d(q) in physical
+// frequency, and deposit with the same basis. This preserves constants and linear q.
+//--------------------------------------------------------------------------------------------------
+struct Interval
+{
+    size_t first;
+    int order;
+    double inverse[4];
+
+    Interval(const vector<double> &y, size_t j, int degree) : first(j), order(degree)
+    {
+        if(order==3) first=min(j>0 ? j-1 : 0, y.size()-4);
+        for(int m=0; m<=order; ++m)
+        {
+            double p=1.0;
+            for(int n=0; n<=order; ++n)
+                if(n!=m) p*=y[first+m]-y[first+n];
+            inverse[m]=1.0/p;
+        }
+    }
+
+    void deposit(Event &event, const vector<double> &y, double q, double factor) const
+    {
+        for(int m=0; m<=order; ++m)
+        {
+            double p=inverse[m];
+            for(int n=0; n<=order; ++n)
+                if(n!=m) p*=q-y[first+n];
+            event.add(first+m,factor*y[first+m]*p);
+        }
+    }
+
+    // Add factor*y_i*[L_i(v)-L_i(u)]/(u-v) without subtracting almost equal values.
+    // For a linear interval these slopes are exactly +1/dy and -1/dy.
+    void difference(Event &event, const vector<double> &y, double v, double u, double factor) const
+    {
+        for(int m=0; m<=order; ++m)
+        {
+            double p=inverse[m], slope=0.0;
+            for(int n=0; n<=order; ++n)
+                if(n!=m)
+                {
+                    slope=slope*(u-y[first+n])+p;
+                    p*=v-y[first+n];
+                }
+            event.add(first+m,-factor*y[first+m]*slope);
+        }
+    }
+};
+
+void add_pair(MixingMatrix &out, size_t k, const Event &event, double W, double a)
+{
+    // Accumulate w_i M_ij in one triangle. E is computed directly, even for small a.
+    out.E_soft[k]+=W*a;
+    for(int p=0; p<event.count; ++p)
+    {
+        const size_t i=event.index[p];
+        const double Wr=W*event.r[p];
+        out.E[i]+=a*Wr;
+        if(i!=k) out.M_soft[k][i]-=Wr;
+        for(int q=p+1; q<event.count; ++q)
+        {
+            const size_t j=event.index[q];
+            out.M[min(i,j)][max(i,j)]-=Wr*event.r[q];
+        }
+    }
+}
+
+void integrate_pairs(MixingMatrix &out, const vector<Interval> &basis, size_t k)
+{
+    const auto &y=out.y;
+    const auto &rate=out.rates[k];
+    const double s=y[k], theta=out.theta_gamma, a=rate.a_e;
+    const double factor=theta==0.0 ? exp(-2.0*s) : rate.H_DC/normalisation(s,theta);
+    const double scale=out.w[k]*factor*s/(-expm1(-s)); // w_k H_DC (G_s/n_s) divided by the norm
+    const double end=y.back()-s;
+    size_t j=k, h=upper_bound(y.begin(),y.end(),2.0*s)-y.begin()-1;
+    double left=s;
+    while(left<end && j+1<y.size() && h+1<y.size())
+    {
+        // Merge the two sorted sequences of knots y_j and y_h-s in a single sweep.
+        const double stop=min(y[j+1],y[h+1]-s);
+        while(left<stop)
+        {
+            if(left-s>745.0) return;  // exp(s-v) underflows beyond this point
+            // Subdivide unusually wide cells to resolve the exponential and the low-v end.
+            const double right=min(stop,left+min(1.0,0.5*left));
+            const double width=right-left;
+            if(width<=0.0) throw range_error("DC quadrature interval is below machine resolution");
+            for(int l=0; l<4; ++l)
+            {
+                const double v=left+xg[l]*width, u=v+s;
+                Event event;
+                event.add(k,1.0);
+                if(basis[j].first==basis[h].first)
+                    basis[j].difference(event,y,v,u,1.0-a);
+                else if(h==j+1)
+                {
+                    // Split the difference at the shared knot to avoid 1/s cancellation.
+                    const double t=min(1.0,max(0.0,(y[h]-v)/s));
+                    basis[j].difference(event,y,v,y[h],(1.0-a)*t);
+                    basis[h].difference(event,y,y[h],u,(1.0-a)*(1.0-t));
+                }
+                else
+                {
+                    basis[j].deposit(event,y,v,(1.0-a)/s);
+                    basis[h].deposit(event,y,u,-(1.0-a)/s);
+                }
+                const double W=scale*width*wg[l]*pair_weight(s,v,theta);
+                add_pair(out,k,event,W,a);
+            }
+            left=right;
+        }
+        if(y[j+1]<=stop) ++j;
+        if(y[h+1]-s<=stop) ++h;
+    }
+}
+
+// Compensated sums are useful for the diagonal and the almost cancelling hard photon terms.
+struct Sum
+{
+    double value=0.0, error=0.0;
+    void add(double x)
+    {
+        const double a=x-error, next=value+a;
+        error=(next-value)-a;
+        value=next;
+    }
+};
+
+void finish_rows(MixingMatrix &out)
+{
+    const size_t n=out.y.size();
+    for(size_t i=0; i<n; ++i)
+    {
+        Sum total, soft;
+        total.add(out.E[i]);
+        soft.add(out.E_soft[i]);
+        for(size_t j=0; j<n; ++j)
+            if(i!=j)
+            {
+                total.add(out.M[i][j]);
+                soft.add(out.M_soft[i][j]);
+            }
+        out.B[i]=total.value;
+        out.M[i][i]=-out.B[i];
+        out.M_soft[i][i]=-soft.value;
+    }
+}
+
+void check_grid(const vector<double> &y, int order)
+{
+    if(order!=1 && order!=3) throw invalid_argument("DC interpolation order must be 1 or 3");
+    if(y.size()<=size_t(order)) throw invalid_argument("Too few frequencies for DC interpolation");
+    for(size_t i=0; i<y.size(); ++i)
+        if(!(isfinite(y[i]) && y[i]>0.0 && (!i || y[i]>y[i-1])))
+            throw invalid_argument("DC frequencies must be finite, positive and strictly increasing");
+}
+
+//--------------------------------------------------------------------------------------------------
+// Integrate dy = y d ln y with half weights at the endpoints.
+//--------------------------------------------------------------------------------------------------
+vector<double> log_weights(const vector<double> &y, int order)
+{
+    check_grid(y,order);
+    vector<double> w(y.size(),0.0);
+    for(size_t j=1; j<y.size(); ++j)
+    {
+        const double dl=0.5*log1p((y[j]-y[j-1])/y[j-1]);
+        w[j-1]+=y[j-1]*dl;
+        w[j]+=y[j]*dl;
+    }
+    return w;
+}
+
+} // anonymous namespace
+
+//==================================================================================================
+// Grid setup. The Lagrange stencils are independent of temperature.
+//==================================================================================================
+struct FrequencyGrid
+{
+    vector<double> y, w;
+    int order;
+    vector<Interval> basis;
+
+    FrequencyGrid(const vector<double> &yarr, const vector<double> &Int_wi, int degree)
+        : y(yarr), w(Int_wi), order(degree)
+    {
+        check_grid(y,order);
+        if(w.size()!=y.size()) throw invalid_argument("One integration weight required per frequency");
+        for(double wi : w)
+            if(!(isfinite(wi) && wi>0.0)) throw invalid_argument("DC requires positive finite dy weights");
+
+        basis.reserve(y.size()-1);
+        for(size_t j=0; j+1<y.size(); ++j) basis.emplace_back(y,j,order);
+    }
+
+    MixingMatrix compute(double theta_gamma) const;
+};
+
+//--------------------------------------------------------------------------------------------------
+// Assemble w_i M_ij in the upper triangle. The cutoff applies to the soft photon only.
+//--------------------------------------------------------------------------------------------------
+MixingMatrix FrequencyGrid :: compute(double theta_gamma) const
+{
+    const size_t n=y.size();
+    MixingMatrix out;
+    setup_coefficients(y,theta_gamma,out.rates);
+    out.theta_gamma=theta_gamma;
+    out.order=order;
+    out.y=y;
+    out.w=w;
+    out.M.assign(n,vector<double>(n,0.0));
+    out.M_soft.assign(n,vector<double>(n,0.0));
+    out.B.resize(n);
+    out.E.assign(n,0.0);
+    out.E_soft.assign(n,0.0);
+
+    for(size_t k=0; k<n && y[k]<=y_cutoff && 2.0*y[k]<y.back(); ++k)
+        integrate_pairs(out,basis,k);
+
+    // Recover the other triangle by reciprocity and fix the diagonal by equilibrium.
+    for(size_t i=0; i<n; ++i)
+    {
+        out.E[i]/=w[i];
+        out.E_soft[i]/=w[i];
+        for(size_t j=0; j<n; ++j) out.M_soft[i][j]/=w[i];
+        for(size_t j=i+1; j<n; ++j)
+        {
+            out.M[j][i]=out.M[i][j]/w[j];
+            out.M[i][j]/=w[i];
+        }
+    }
+    finish_rows(out);
+    return out;
+}
+
+//==================================================================================================
+// Single-temperature setup and interpolation
+//==================================================================================================
+void compute_mixing_matrix(const vector<double> &yarr, double theta_gamma,
+                           const vector<double> &Int_wi, MixingMatrix &result, int order)
+{
+    result=FrequencyGrid(yarr,Int_wi,order).compute(theta_gamma);
+}
+
+void compute_mixing_matrix(const vector<double> &yarr, double theta_gamma,
+                           MixingMatrix &result, int order)
+{
+    compute_mixing_matrix(yarr,theta_gamma,log_weights(yarr,order),result,order);
+}
+
+MixingMatrix interpolate(const MixingMatrix &lower, const MixingMatrix &upper, double theta_gamma)
+{
+    if(lower.y.empty() || lower.y!=upper.y || lower.w!=upper.w || lower.order!=upper.order)
+        throw invalid_argument("DC interpolation requires the same grid, weights and order");
+    if(!(lower.theta_gamma<upper.theta_gamma && lower.theta_gamma<=theta_gamma &&
+         theta_gamma<=upper.theta_gamma))
+        throw domain_error("DC interpolation requires two bracketing temperatures");
+    if(theta_gamma==lower.theta_gamma) return lower;
+    if(theta_gamma==upper.theta_gamma) return upper;
+    const double t=(theta_gamma-lower.theta_gamma)/(upper.theta_gamma-lower.theta_gamma);
+    const auto blend=[t](double x,double y) { return (1.0-t)*x+t*y; };
+    MixingMatrix out=lower;
+    out.theta_gamma=theta_gamma;
+
+    // The three local fits are inexpensive. Evaluate them at the requested temperature.
+    setup_coefficients(out.y,theta_gamma,out.rates);
+
+    // Interpolate the independent triangle and reconstruct the diagonal after the E update.
+    for(size_t i=0; i<out.y.size(); ++i)
+    {
+        out.E[i]=blend(lower.E[i],upper.E[i]);
+        out.E_soft[i]=blend(lower.E_soft[i],upper.E_soft[i]);
+        for(size_t j=0; j<out.y.size(); ++j)
+        {
+            out.M_soft[i][j]=blend(lower.M_soft[i][j],upper.M_soft[i][j]);
+            if(j>i)
+            {
+                out.M[i][j]=blend(lower.M[i][j],upper.M[i][j]);
+                out.M[j][i]=out.M[i][j]*out.w[i]/out.w[j];
+            }
+        }
+    }
+    finish_rows(out);
+    return out;
+}
+
+//==================================================================================================
+// Double Compton mixing matrix at a variable radiation temperature
+//==================================================================================================
+Mdc_representation :: Mdc_representation(const vector<double> &yarr, double theta_gamma, int order)
+{
+    init(yarr,theta_gamma,order);
+}
+
+Mdc_representation :: Mdc_representation(const vector<double> &yarr, const vector<double> &Int_wi,
+                                         double theta_gamma, int order)
+{
+    init(yarr,Int_wi,theta_gamma,order);
+}
+
+void Mdc_representation :: init(const vector<double> &yarr, double theta_gamma, int order)
+{
+    init(yarr,log_weights(yarr,order),theta_gamma,order);
+}
+
+void Mdc_representation :: init(const vector<double> &yarr, const vector<double> &Int_wi,
+                                double theta_gamma, int order)
+{
+    // Keep the previous state usable if the new grid or temperature is invalid.
+    Mdc_representation next;
+    next.grid=make_shared<FrequencyGrid>(yarr,Int_wi,order);
+    next.current=next.grid->compute(theta_gamma);
+    swap(*this,next);
+}
+
+const MixingMatrix &Mdc_representation :: data() const
+{
+    if(!grid) throw logic_error("Initialise the DC mixing matrix first");
+    return current;
+}
+
+//--------------------------------------------------------------------------------------------------
+// Store two adjacent temperatures. When moving one interval up or down, reuse the shared endpoint.
+//--------------------------------------------------------------------------------------------------
+MixingMatrix Mdc_representation :: at_temperature(double theta_gamma)
+{
+    check_temperature(theta_gamma);
+    if(theta_grid.empty() || theta_gamma<theta_grid.front() || theta_gamma>theta_grid.back())
+        return grid->compute(theta_gamma);
+
+    const auto right=lower_bound(theta_grid.begin(),theta_grid.end(),theta_gamma);
+    if(*right==theta_gamma)
+    {
+        if(!lower.y.empty() && lower.theta_gamma==theta_gamma) return lower;
+        if(!upper.y.empty() && upper.theta_gamma==theta_gamma) return upper;
+        return grid->compute(theta_gamma);
+    }
+
+    const double lo=*(right-1), hi=*right;
+    if(lower.theta_gamma==hi || upper.theta_gamma==lo) swap(lower,upper);
+    if(lower.y.empty() || lower.theta_gamma!=lo)
+        lower=(!current.y.empty() && current.theta_gamma==lo) ? current : grid->compute(lo);
+    if(upper.y.empty() || upper.theta_gamma!=hi)
+        upper=(!current.y.empty() && current.theta_gamma==hi) ? current : grid->compute(hi);
+    return interpolate(lower,upper,theta_gamma);
+}
+
+void Mdc_representation :: set_temperature_grid(const vector<double> &temperatures)
+{
+    const double theta_gamma=data().theta_gamma;
+    if(temperatures==theta_grid) return;
+    if(temperatures.size()==1) throw invalid_argument("Specify at least two DC temperatures");
+    for(size_t i=0; i<temperatures.size(); ++i)
+    {
+        check_temperature(temperatures[i]);
+        if(i && temperatures[i]<=temperatures[i-1])
+            throw invalid_argument("DC temperatures must be strictly increasing");
+    }
+
+    // A direct result at a knot or outside the new grid can be retained as it stands.
+    if(!temperatures.empty() && theta_grid.empty() &&
+       (theta_gamma<=temperatures.front() || theta_gamma>=temperatures.back()
+        || binary_search(temperatures.begin(),temperatures.end(),theta_gamma)))
+    {
+        theta_grid=temperatures;
+        return;
+    }
+
+    // Re-evaluate the current matrix whenever the interpolation scheme changes.
+    Mdc_representation next;
+    next.grid=grid;
+    next.theta_grid=temperatures;
+    next.current=next.at_temperature(theta_gamma);
+    swap(*this,next);
+}
+
+void Mdc_representation :: update_temperature(double theta_gamma)
+{
+    if(theta_gamma==data().theta_gamma) return;
+    current=at_temperature(theta_gamma);
+}
+
+const Matrix &Mdc_representation :: Get_Mdc(double theta_gamma)
+{
+    update_temperature(theta_gamma);
+    return current.M;
+}
+
+void Mdc_representation :: Get_Mdc(double theta_gamma, Matrix &Mdc)
+{
+    Mdc=Get_Mdc(theta_gamma);
+}
+
+Response Mdc_representation :: apply(const vector<double> &d, double delta_e) const
+{
+    return data().apply(d,delta_e);
+}
+
+Matrix Mdc_representation :: coupled_matrix(double kappa_DC, double T_gamma, double U_gamma_over_CV) const
+{
+    return data().coupled_matrix(kappa_DC,T_gamma,U_gamma_over_CV);
+}
+
+//==================================================================================================
+// Application to a spectrum and conversion to physical variables
+//==================================================================================================
+Response MixingMatrix :: apply(const vector<double> &d, double delta_e) const
+{
+    const size_t n=y.size();
+    if(!n || d.size()!=n) throw invalid_argument("DC matrix and spectrum sizes disagree");
+    Response result;
+    result.photons.resize(n);
+    result.soft.resize(n);
+    result.hard.resize(n);
+    Sum heat;
+    for(size_t i=0; i<n; ++i)
+    {
+        Sum full, production;
+        for(size_t j=0; j<n; ++j)
+        {
+            const double diff=d[j]-d[i];
+            full.add(M[i][j]*diff);
+            production.add(M_soft[i][j]*diff);
+        }
+        full.add(E[i]*(delta_e-d[i]));
+        production.add(E_soft[i]*(delta_e-d[i]));
+        heat.add(w[i]*E[i]*(d[i]-delta_e));
+        result.photons[i]=full.value;
+        result.soft[i]=production.value;
+        result.hard[i]=full.value-production.value;
+    }
+    result.matter=heat.value;
+    return result;
+}
+
+Matrix MixingMatrix :: coupled_matrix(double kappa_DC, double T_gamma, double U_gamma_over_CV) const
+{
+    const size_t n=y.size();
+    if(!n || !isfinite(kappa_DC) || kappa_DC<0.0 || !isfinite(T_gamma) || T_gamma<=0.0 ||
+       !isfinite(U_gamma_over_CV) || U_gamma_over_CV<=0.0)
+        throw invalid_argument("Invalid DC matrix, prefactor, temperature or heat capacity");
+    Matrix block(n+1,vector<double>(n+1));
+    vector<double> G(n);
+    for(size_t j=0; j<n; ++j)
+    {
+        const double den=-expm1(-y[j]);
+        G[j]=y[j]*exp(-y[j])/(den*den);
+        if(!(G[j]>0.0 && isfinite(G[j])))
+            throw overflow_error("G is outside floating point range. Use the scaled DC operator");
+    }
+    Sum heat;
+    for(size_t i=0; i<n; ++i)
+    {
+        const double prefactor=kappa_DC/(y[i]*y[i]*y[i]);
+        for(size_t j=0; j<n; ++j) block[i][j]=prefactor*M[i][j]/G[j];
+        block[i][n]=prefactor*E[i]/T_gamma;
+        block[n][i]=kappa_DC*U_gamma_over_CV*w[i]*E[i]/G[i];
+        heat.add(w[i]*E[i]);
+    }
+    block[n][n]=-kappa_DC*U_gamma_over_CV*heat.value/T_gamma;
+    return block;
+}
+
+} // namespace DC_mixing_matrix

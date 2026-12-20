@@ -1,7 +1,33 @@
 # DCpack
 
 DCpack computes double Compton emission, e⁻ + γ₀ → e⁻ + γ₁ + γ₂.
-The numerical methods and notation are described in [Ravenni & Chluba, JCAP 10 (2020) 025](https://doi.org/10.1088/1475-7516/2020/10/025) ([preprint](https://arxiv.org/abs/2005.06941)).
+The numerical methods and notation for the direct calculation are described in [Ravenni & Chluba, JCAP 10 (2020) 025](https://doi.org/10.1088/1475-7516/2020/10/025) ([preprint](https://arxiv.org/abs/2005.06941)).
+
+## Double Compton mixing matrix
+
+Use [`Mdc_representation`](Include/DC_mixing_matrix.h) for the linearised photon and electron equations. Compile `Source/DC_mixing_matrix.cpp` with `-IInclude` and C++11 or later. The mixing matrix uses the built-in thermal fits and needs only the standard library. Run `make check-mixing` to build and run both examples.
+
+Supply a positive, strictly increasing grid $y_i=h\nu_i/(k_B T_\gamma)$ and $0\leq\theta_\gamma=k_B T_\gamma/(m_ec^2)\leq0.03$. The grid may be nonuniform. For a solver with existing integration weights `Int_wi` for $dy$, initialise once and update the radiation temperature at each step.
+
+```cpp
+#include "DC_mixing_matrix.h"
+using namespace DC_mixing_matrix;
+
+Mdc_representation dc;
+dc.init(yarr, Int_wi, theta_gamma, 3);    // cubic Lagrange interpolation in y
+
+dc.update_temperature(theta_new);
+const auto &m = dc.data();                // M, M_soft, B, E, E_soft and rates
+auto rate = dc.apply(d, delta_e);         // photons, soft, hard and matter
+```
+
+- For linear interpolation and default trapezoidal weights in $\ln y$, use `Mdc_representation dc(yarr, theta_gamma);`.
+- The class retains the grid, weights and interpolation stencils. Each new temperature updates the matrices, loss coefficients $B_i=-M_{ii}$, temperature columns and `m.rates[i]` with $H_{\rm DC}$, $a_e$ and $a_e/\theta_\gamma$. Repeated temperatures reuse the current result. The CSpack-style call `const auto &M = dc.Get_Mdc(theta_new);` updates the same state.
+- Use $d_i=\Delta n_i/G_i$ with $G_i=y_i e^{-y_i}/(1-e^{-y_i})^2$ and $\delta_e=(T_e-T_\gamma)/T_\gamma$. The photon response is $y_i^3\partial_\tau n_i/\kappa_{\rm DC}$. The hard component conserves photon number. The soft component accounts for net photon production. The matter term balances the total photon energy change.
+- For an implicit solver evolving $(\Delta n_i,\Delta T_e)$, call `dc.coupled_matrix(kappa_DC, T_gamma, U_gamma_over_CV)` with the current physical factors.
+- Direct integration is the default. For many nearby temperatures, `dc.set_temperature_grid({0.019, 0.021, 0.023});` enables linear interpolation of the matrices between cached temperatures. Check convergence with temperature spacing. Use `dc.set_temperature_grid({});` to return to direct integration.
+
+The [mixing matrix guide](Examples/DC_mixing_matrix.md) covers normalisation, the Gould limit, the soft cutoff at $y=150$ and conservation checks. See [the working example](Examples/check_DC_operator.cpp) for CSpack weights and temperature updates.
 
 ## Run one point
 
@@ -33,18 +59,19 @@ Cuba 4.2.2 declares `cubacores` with pointer arguments. The two calls in `Source
 
 ## Data and conventions
 
-The default calculation integrates directly. It does not need the large archives. For a fresh checkout, extract only the required datasets.
+The archives are stored in [`Data/Archives/`](Data/Archives/). Direct integration and the mixing matrix work without extracting them. For the table readers, run the relevant command from the repository root so the files land in their runtime directories.
 
 ```sh
-tar -xkf DCData.tar.gz Data/Tables
-tar -xkf SoftPhotons.tar.gz SoftPhotons
+tar -xkf Data/Archives/DCData.tar.gz Data/Tables
+tar -xkf Data/Archives/SoftPhotons.tar.gz SoftPhotons
 ```
 
 | File | Role |
 | --- | --- |
 | `Data/Tables/p_*.dat` | Precomputed lower-photon kernel. The reader uses indices 0000–0146, with separate files below and above a kinematic cusp. It reconstructs the momentum grid from the indices. The repeated momentum headers are unreliable. |
-| `DCData.tar.gz` | Main grid, backup grids and the dilogarithm table. |
-| `DCPack.tar.gz` | Standalone interpolation sources and another copy of the main grid. |
+| `Data/Archives/DCData.tar.gz` | Main grid, backup grids and the dilogarithm table. |
+| `Data/Archives/DCPack.tar.gz` | Standalone interpolation sources and another copy of the main grid. |
+| `Data/Archives/SoftPhotons.tar.gz` | Soft photon tables and interpolation code. |
 | `SoftPhotons/data/Gaunt_soft.dat` | Soft limit G_soft(p, ω₀). The grid covers 0.01 ≤ p ≤ 10⁴ and 10⁻⁸ ≤ ω₀ ≤ 10⁴. The two temperature-averaged files are separate products. |
 | `Data/DiLog.dat` | Spline input for radiative corrections (`-R`). |
 

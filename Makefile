@@ -31,3 +31,14 @@ $(TARGET) : main.cpp $(OBJS)
 clean:
 	rm -f *.o *.mod *~
 	rm -f DCcalc
+
+# Standalone mixing matrix checks only need a C++11 compiler.
+.PHONY: check-mixing
+check-mixing:
+	@set -e; work=$$(mktemp -d); \
+	trap 'rm -f "$$work/mixing.o" "$$work/check"; rmdir "$$work"' EXIT; \
+	$(CC) $(CFLAGS) $(INCLUDEPATH) -c Source/DC_mixing_matrix.cpp -o "$$work/mixing.o"; \
+	for test in check_DC_mixing_matrix check_DC_operator; do \
+	    $(CC) $(CFLAGS) $(INCLUDEPATH) Examples/$$test.cpp "$$work/mixing.o" -o "$$work/check"; \
+	    "$$work/check"; \
+	done
